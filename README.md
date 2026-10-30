@@ -1,79 +1,82 @@
 # Four-View Software Defect Prediction
 
-This project predicts defective Java files **within each project**. Each file has
-four views: an AST embedding, a CFG embedding, an NDG embedding, and a learned
-embedding of its PROMISE software metrics. The NDG uses features derived from
-the file's typed dependencies, while metrics remain a separate view.
-The four views meet only at the final fusion layer. See the
-[model flow](docs/features/four_view_dependency_inputs.md) for a short explanation.
+This project predicts defective Java classes **within each project** using AST,
+CFG, NDG and Metrics embeddings with gated attention fusion. The NDG starts from
+typed dependency descriptors; the original software metrics form a separate
+view. See the [model flow](docs/features/four_view_dependency_inputs.md).
 
-## Setup
+## Current status
 
-Use Python 3.11+ and a Java JDK with `java` and `javac` on `PATH`.
+The current dataset contains **six projects**: Ant 1.7, jEdit 4.1, Lucene 2.4,
+POI 3.0, Synapse 1.2 and Xalan 2.6. Source mapping, graph extraction and the
+seed-43 baseline run are complete. **All six projects completed: macro F1
+0.6965, MCC 0.4611 and PR AUC 0.7961.**
+
+Preparation retained **2,979 of 2,980 labeled classes (99.97%)**, from 2,940
+Java source files. It produced 2,979 strict ASTs, 2,765 real CFGs and six NDGs
+with 22,644 typed edges. The 214 classes without executable bytecode have a
+masked CFG view. No AST fallback or CFG placeholder was generated.
+
+The [data preparation report](docs/pipeline/data_preparation.md) records the
+per-project counts, exclusions and remaining data limitations. The
+[baseline record](docs/training/baseline_results.md) holds the current experiment
+configuration, observed results and limitations.
+
+## Setup and preparation
+
+Use Python 3.11+ and JDK 17+ with `java` and `javac` on `PATH`.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/pip install -e . --no-deps
+.venv/bin/python scripts/prepare_promise.py --projects-root projects
 ```
 
-The input projects are read from `projects_new/`. Run the following commands
-from the repository root, in order. The first four rebuild preprocessing and
-all three graph representations; the last command trains AST, CFG, NDG, and
-fusion models from scratch for each eligible project.
+The input layout is `projects/<project>/<dataset>.csv` plus the matching source
+tree at `projects/<project>/<dataset>/`. Preparation downloads checksum-verified
+analysis libraries and release JARs as needed. Subsequent runs reuse the cache.
+JavaParser handles declared-class mapping, ASTs and dependency resolution; Soot
+extracts exception-aware CFGs from real bytecode.
+
+Read `outputs/promise/quality/data_quality.md` after preparation. Its JSON report
+must confirm readiness; the evaluator checks audited input and source hashes.
+
+## First baseline experiment
+
+The first run is complete. Its command was:
 
 ```bash
-.venv/bin/python scripts/preprocess_promise.py --projects-root projects_new
-.venv/bin/python scripts/extract_promise_ast.py
-.venv/bin/python scripts/extract_promise_cfg.py
-.venv/bin/python scripts/extract_promise_ndg.py
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --no-ndg-structural-features --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/four_view_reproduction_seed43
+  --output-dir outputs/promise/within_project/six_project_clean_four_view_seed43
 ```
 
-The evaluator does not overwrite a nonempty result directory. Choose another
-name when repeating an experiment. For a data check without training, run the
-evaluator with `--preflight-only` and a separate output directory.
+This trains the AST and CFG encoders, then the NDG encoder, Metrics projection
+and four-view fusion within each project. Clustering and optional structural
+augmentation are absent from this baseline. The evaluator requires a fresh
+result directory. `--preflight-only` checks eligibility without training.
 
-## Current reference baseline
+PROMISE records are **classes**, and several can share one source file. Those
+classes stay together in the approximately 60/20/20 training/validation/test
+split. The full unlabeled project graph is visible; only training labels enter
+the loss. Validation selects checkpoints and the decision threshold.
 
-The first full four-view run is saved in
-`outputs/promise/within_project/four_view_scratch_seed43/`. It used seed 43,
-no optional structural features, and completed all 12 projects (1,054 held-out
-files). The model's **equal-project macro means** are:
+## Reading results
 
-| Metric | Baseline |
-| --- | ---: |
-| F1 | 0.6898 |
-| MCC | 0.4443 |
-| Balanced accuracy | 0.7307 |
-| ROC AUC | 0.8562 |
-| PR AUC | 0.7558 |
-| Precision | 0.6241 |
-| Recall | 0.8222 |
+Use `model_macro_project_metrics` in `within_project_summary.json` for the
+experiment's results: each completed project receives equal weight. The
+`majority_class_macro_project_metrics` section is a training-majority dummy
+predictor. Results are reported as macro project averages without pooled scores.
 
-Use `model_macro_project_metrics` in that run's `within_project_summary.json`
-as the reference for future changes. Its `baseline_macro_project_metrics` field
-is only a training-majority-class dummy predictor, not an earlier neural model;
-new runs label that field `majority_class_macro_project_metrics`.
-Forrest has just six test files and F1 = 1.0, so its equal contribution makes
-the macro average sensitive to a very small test set. A candidate improvement
-should use the same project set, file splits, source inputs, and seed, then
-report its per-project changes alongside the macro mean. One seed is preliminary
-evidence; repeat matched seeds before making a strong performance claim.
+`project_metrics.csv` gives per-project scores. Each project also saves
+`file_view_embeddings.npz`: despite its retained filename, it contains aligned
+**class** embeddings, view masks and fusion weights. See the
+[evaluation guide](docs/training/evaluate_ndg_within_project.md).
 
-Each project uses a grouped, approximately 60/20/20 training/validation/test
-split. The full unlabeled dependency graph is visible, but only training labels
-enter the loss. Validation selects the checkpoints and decision threshold.
-Projects without sufficient class support are reported as ineligible.
+Earlier twelve-project results are retained in the
+[historical baseline record](docs/archive/four_view_baseline_12_projects.md).
+Their project set and graph inputs differ from this collection. Establish the
+matching baseline for any changed inputs; compare methods on matching seeds.
 
-The main result is `within_project_summary.json` under the chosen output
-directory. Its `model_macro_project_metrics` gives every completed project one
-equal vote. `project_metrics.csv` contains each project's test scores; the
-summary does not compute pooled scores. Every project also saves
-`file_view_embeddings.npz`, with aligned AST, CFG, NDG, and metrics embeddings
-for all its files, plus the view mask and fusion weights.
-
-See the [evaluation guide](docs/training/evaluate_ndg_within_project.md) for
-output details and the [documentation map](docs/README.md) for extraction details.
+See the [documentation map](docs/README.md) for the complete flow.

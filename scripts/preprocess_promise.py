@@ -14,6 +14,8 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
+from java_source import analyze_sources
+
 METRIC_COLUMNS = [
     "wmc",
     "dit",
@@ -37,7 +39,6 @@ METRIC_COLUMNS = [
     "avg_cc",
 ]
 EXPECTED_COLUMNS = ["name", *METRIC_COLUMNS, "bug"]
-PACKAGE_RE = re.compile(r"^\s*package\s+([A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*)\s*;", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -59,33 +60,17 @@ def clean_dataset_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", name.strip())
 
 
-def read_package(java_path: Path) -> str:
-    text = java_path.read_text(encoding="utf-8", errors="ignore")
-    match = PACKAGE_RE.search(text)
-    return match.group(1) if match else ""
-
-
-def infer_path_fqcn(java_path: Path, source_root: Path) -> str:
-    return ".".join(java_path.relative_to(source_root).with_suffix("").parts)
-
-
-def build_source_index(source_root: Path) -> tuple[dict[str, list[Path]], dict[str, list[Path]]]:
-    """Index Java files by package-derived FQCN and simple class name."""
+def build_source_index(source_root: Path, dataset_name: str = "source_index") -> tuple[dict[str, list[Path]], dict[str, list[Path]]]:
+    """Index actual parsed type declarations, including secondary/member classes."""
+    analysis = analyze_sources(source_root, dataset_name)
     fqcn_to_paths: dict[str, list[Path]] = {}
     simple_to_paths: dict[str, list[Path]] = {}
-
-    for java_path in sorted(source_root.rglob("*.java")):
-        package = read_package(java_path)
-        package_fqcn = f"{package}.{java_path.stem}" if package else java_path.stem
-        path_fqcn = infer_path_fqcn(java_path, source_root)
-
-        resolved = java_path.resolve()
-        for fqcn in {package_fqcn, path_fqcn}:
-            candidates = fqcn_to_paths.setdefault(fqcn, [])
-            if resolved not in candidates:
-                candidates.append(resolved)
-        simple_to_paths.setdefault(java_path.stem, []).append(resolved)
-
+    for declaration in analysis["declarations"]:
+        resolved = Path(declaration["source_path"]).resolve()
+        for name in {declaration["name"], declaration["binary_name"]}:
+            candidates = fqcn_to_paths.setdefault(name, [])
+            candidates.append(resolved)
+        simple_to_paths.setdefault(declaration["name"].rsplit(".", 1)[-1], []).append(resolved)
     return fqcn_to_paths, simple_to_paths
 
 
@@ -95,22 +80,15 @@ def map_class_to_file(
     simple_to_paths: dict[str, list[Path]],
 ) -> tuple[str | None, str]:
     """Resolve PROMISE class name to a Java source file path."""
-    normalized = str(class_name).replace("$", ".")
+    normalized = str(class_name)
     exact = fqcn_to_paths.get(normalized, [])
+    if not exact:
+        normalized = normalized.replace("$", ".")
+        exact = fqcn_to_paths.get(normalized, [])
     if len(exact) == 1:
         return str(exact[0]), "exact_fqcn"
     if len(exact) > 1:
         return None, "ambiguous_fqcn"
-
-    # Inner/nested classes are stored in the outer class source file.
-    owner = normalized
-    while "." in owner:
-        owner = owner.rsplit(".", 1)[0]
-        owner_candidates = fqcn_to_paths.get(owner, [])
-        if len(owner_candidates) == 1:
-            return str(owner_candidates[0]), "outer_class"
-        if len(owner_candidates) > 1:
-            return None, "ambiguous_fqcn"
 
     # A simple-name fallback is only defensible for an unqualified dataset
     # class. Falling back from a packaged FQCN can silently map a renamed or
@@ -128,11 +106,19 @@ def map_class_to_file(
 
 
 def validate_project_frame(dataset_name: str, df: pd.DataFrame) -> None:
+    if df.empty:
+        raise ValueError(f"{dataset_name}: dataset must contain labeled classes")
     missing = [column for column in EXPECTED_COLUMNS if column not in df.columns]
     if missing:
         raise ValueError(f"{dataset_name}: missing expected columns: {missing}")
     if df["name"].isna().any() or (df["name"].astype(str).str.strip() == "").any():
         raise ValueError(f"{dataset_name}: class names must be non-empty")
+    labels = pd.to_numeric(df["bug"], errors="coerce")
+    if not np.isfinite(labels).all() or (labels < 0).any() or (labels != np.floor(labels)).any():
+        raise ValueError(f"{dataset_name}: bug labels must be present, finite, non-negative integer counts")
+    metrics = df[METRIC_COLUMNS].apply(pd.to_numeric, errors="coerce")
+    if not np.isfinite(metrics.to_numpy()).all() or (metrics < 0).any().any():
+        raise ValueError(f"{dataset_name}: metrics must be present, finite, numeric and non-negative")
     duplicates = df.loc[df["name"].astype(str).duplicated(keep=False), "name"].astype(str).unique().tolist()
     if duplicates:
         raise ValueError(f"{dataset_name}: duplicate class names are unsupported: {duplicates[:10]}")
@@ -146,6 +132,7 @@ def normalize_promise_schema(df: pd.DataFrame) -> pd.DataFrame:
     # prediction-unit column as ``name.1``.
     if "name.1" in normalized.columns:
         normalized["name"] = normalized["name.1"]
+    normalized["name"] = normalized["name"].str.strip()
     return normalized
 
 
@@ -155,7 +142,7 @@ def discover_projects(projects_root: Path) -> list[ProjectSpec]:
         if csv_path.name == "promise_dataset_summary.csv":
             continue
         dataset_name = clean_dataset_name(csv_path.stem)
-        specs.append(ProjectSpec(dataset_name=dataset_name, csv_path=csv_path.resolve(), source_root=csv_path.parent.resolve()))
+        specs.append(ProjectSpec(dataset_name=dataset_name, csv_path=csv_path.resolve(), source_root=(csv_path.parent / csv_path.stem).resolve()))
     return specs
 
 
@@ -207,7 +194,8 @@ def preprocess_frames(
     work_frames = []
     for frame in raw_frames:
         df = frame.copy()
-        df["bug"] = (pd.to_numeric(df["bug"], errors="coerce").fillna(0) > 0).astype(int)
+        validate_project_frame(str(df["dataset_name"].iloc[0]), df)
+        df["bug"] = (pd.to_numeric(df["bug"], errors="raise") > 0).astype(int)
         for column in METRIC_COLUMNS:
             df[column] = pd.to_numeric(df[column], errors="coerce")
         work_frames.append(df)
@@ -268,25 +256,57 @@ def preprocess_frames(
         for column in METRIC_COLUMNS:
             scaled_df[column] = scaled_metrics[column].astype(float)
 
-        fqcn_to_paths, simple_to_paths = build_source_index(spec.source_root)
+        analysis = analyze_sources(spec.source_root, spec.dataset_name)
+        fqcn_to_paths, simple_to_paths = build_source_index(spec.source_root, spec.dataset_name)
+        declarations = {d["name"]: d for d in analysis["declarations"]}
+        files = {f["path"]: f for f in analysis["files"]}
         mapping_rows = []
         for class_name in scaled_df["name"]:
             source_path, match_strategy = map_class_to_file(class_name, fqcn_to_paths, simple_to_paths)
+            declaration = (declarations.get(str(class_name)) or declarations.get(str(class_name).replace("$", "."), {})) if source_path else {}
+            file_record = files.get(source_path, {})
             mapping_rows.append(
                 {
                     "dataset_name": spec.dataset_name,
                     "name": class_name,
                     "source_path": source_path,
-                    "match_strategy": match_strategy,
+                    "match_strategy": "declared_type" if match_strategy == "exact_fqcn" else match_strategy,
+                    "source_sha256": file_record.get("source_sha256"),
+                    "source_encoding": file_record.get("encoding"),
+                    "source_kind": declaration.get("kind"),
+                    "class_begin_line": declaration.get("begin_line"),
+                    "class_end_line": declaration.get("end_line"),
+                    "binary_name": declaration.get("binary_name"),
+                    "declared_name": declaration.get("name"),
                 }
             )
         mapping_df = pd.DataFrame(mapping_rows)
+        resolved = mapping_df[mapping_df.source_path.notna()]
+        if resolved.duplicated(["source_path", "declared_name"]).any():
+            raise ValueError(f"{spec.dataset_name}: multiple dataset rows refer to the same declared class")
         final_df = scaled_df.merge(mapping_df, on=["dataset_name", "name"], how="left")
 
         strategy_counts = mapping_df["match_strategy"].value_counts(dropna=False).to_dict()
         bug_label_counts = scaled_df["bug"].value_counts(dropna=False).sort_index().to_dict()
+        matched = final_df[final_df.source_path.notna()]
+        same_metrics = df.duplicated(METRIC_COLUMNS, keep=False)
+        metric_conflicts = df.groupby(METRIC_COLUMNS, dropna=False)["bug"].transform("nunique") > 1
+        shared_files = matched.groupby("source_path").size()
         summary = {
             "dataset_name": spec.dataset_name,
+            "prediction_unit": "PROMISE_class",
+            "parser": analysis["backend"],
+            "language_level": analysis["language_level"],
+            "source_analysis_file": analysis["analysis_file"],
+            "csv_sha256": __import__("hashlib").sha256(spec.csv_path.read_bytes()).hexdigest(),
+            "source_files_scanned": len(files),
+            "source_files_with_parse_errors": sum(not f["parse_ok"] for f in files.values()),
+            "mapped_unique_files": int(matched.source_path.nunique()),
+            "files_with_multiple_labeled_classes": int((shared_files > 1).sum()),
+            "matched_label_counts": {str(k): int(v) for k, v in matched.bug.value_counts().items()},
+            "coverage": float(len(matched) / len(df)) if len(df) else 0.0,
+            "metric_duplicate_rows": int(same_metrics.sum()),
+            "metric_conflict_rows": int(metric_conflicts.sum()),
             "csv_path": str(spec.csv_path),
             "source_root": str(spec.source_root),
             "rows": int(len(final_df)),
@@ -324,6 +344,8 @@ def write_outputs(results: list[PreprocessResult], output_root: Path, scaler_nam
 
         result.dataframe.to_csv(preprocessed_path, index=False)
         result.mapping.to_csv(mapping_path, index=False)
+        exclusions = result.dataframe[result.dataframe.source_path.isna()]
+        exclusions.to_csv(dataset_dir / f"{result.dataset_name}_excluded_samples.csv", index=False)
         mapping_json_path.write_text(
             json.dumps(result.mapping.set_index("name")["source_path"].to_dict(), indent=2),
             encoding="utf-8",
@@ -374,7 +396,7 @@ def write_outputs(results: list[PreprocessResult], output_root: Path, scaler_nam
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Preprocess PROMISE Java SDP datasets.")
-    parser.add_argument("--projects-root", type=Path, default=Path("projects_new"))
+    parser.add_argument("--projects-root", type=Path, default=Path("projects"))
     parser.add_argument("--output-root", type=Path, default=Path("outputs"))
     parser.add_argument(
         "--scaler",

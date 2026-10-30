@@ -193,7 +193,20 @@ public class soot_cfg_extractor {
                         w.write("FAIL\t" + className + "\tclass_resolve_null\n");
                         continue;
                     }
+                    if (sc.isPhantom()) {
+                        w.write("FAIL\t" + className + "\tphantom_class\n");
+                        continue;
+                    }
                     sc.setApplicationClass();
+                    int concreteCount=0;
+                    for(SootMethod method:sc.getMethods()) if(method.isConcrete()) concreteCount++;
+                    soot.tagkit.SourceFileTag sourceTag=(soot.tagkit.SourceFileTag)sc.getTag("SourceFileTag");
+                    String sourceFile=sourceTag==null?"":sourceTag.getSourceFile();
+                    w.write("CLASS\t"+className+"\t"+concreteCount+"\t"+esc(sourceFile)+"\n");
+                    for(SootMethod method:sc.getMethods())
+                        w.write("CLASS_METHOD\t"+className+"\t"+method.getName()+"/"+method.getParameterCount()+"\n");
+                    for(SootField field:sc.getFields())
+                        w.write("CLASS_FIELD\t"+className+"\t"+field.getName()+"\n");
 
                     int mIndex = 0;
                     String simple = className.contains(".") ? className.substring(className.lastIndexOf('.') + 1) : className;

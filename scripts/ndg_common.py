@@ -248,13 +248,34 @@ def load_base_ndgs(
     missing = sorted(required - set(index.columns))
     if missing:
         raise ValueError(f"NDG index is missing columns: {missing}")
-    if index.empty or "resolution" not in index or not index.resolution.eq("lexical_scope").all():
+    if index.empty or "resolution" not in index or not index.resolution.isin(["lexical_scope", "javaparser_symbol_solver"]).all():
         raise ValueError("Scope-aware NDG inputs required. Run scripts/extract_promise_ndg.py.")
+    if index.resolution.eq("javaparser_symbol_solver").any():
+        report_path = index_path.parent.parent / "quality/data_quality.json"
+        if not report_path.exists():
+            raise ValueError("Audited preparation required. Run scripts/prepare_promise.py first.")
+        quality = load_json(report_path)
+        if not quality.get("ready_for_training"):
+            raise ValueError("Data preparation is incomplete or failed its audit; training is blocked.")
+        if str(index_path.resolve()) not in quality.get("input_sha256", {}):
+            raise ValueError("NDG index is not covered by the preparation audit; rerun preparation.")
+        for artifact, expected_hash in quality.get("input_sha256", {}).items():
+            path = Path(artifact)
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
+                raise ValueError(f"Data changed since its preparation audit: {path}; rerun preparation.")
     projects: dict[str, BaseNDGProject] = {}
     for _, row in index.iterrows():
         dataset_name = str(row["dataset_name"])
         graph = load_json(Path(str(row["graph_json"])))
         nodes = sorted(graph["nodes"], key=lambda node: int(node["id"]))
+        if row.resolution == "javaparser_symbol_solver":
+            checked_sources = {}
+            for node in nodes:
+                path = Path(node["source_path"])
+                if str(path) not in checked_sources:
+                    checked_sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+                if checked_sources[str(path)] != node["source_sha256"]:
+                    raise ValueError(f"Source changed since graph extraction: {path}; rerun preparation.")
         edge_index, edge_type = add_inverse_relations(
             np.load(row["edge_index_npy"]).astype(np.int64),
             np.load(row["edge_type_npy"]).astype(np.int64),

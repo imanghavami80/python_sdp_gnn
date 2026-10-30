@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -12,12 +13,14 @@ import shutil
 import subprocess
 import tarfile
 import urllib.request
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from artifact_download import open_url
 
 CFG_NODE_TYPES = [
     "ENTRY",
@@ -151,6 +154,9 @@ OFFICIAL_RELEASE_BYTECODE: dict[str, dict[str, Any]] = {
         ],
     },
 }
+OFFICIAL_RELEASE_BYTECODE.update(json.loads(
+    (Path(__file__).resolve().parents[1] / "configs/java_bytecode.json").read_text()
+))
 
 
 def run(cmd: list[str], cwd: Path, log_path: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -209,12 +215,23 @@ def ensure_official_release_bytecode(
             spec["url"],
             headers={"User-Agent": "python-sdp-gnn-cfg-extractor/1"},
         )
-        with urllib.request.urlopen(request, timeout=120) as response, archive_part.open("wb") as output:
+        with open_url(request, timeout=120) as response, archive_part.open("wb") as output:
             shutil.copyfileobj(response, output, length=1024 * 1024)
         if sha256_file(archive_part) != spec["archive_sha256"]:
             raise ValueError(f"archive checksum mismatch for {dataset_name}")
 
-        with tarfile.open(archive_part, mode="r:gz") as archive:
+        archive_kind = spec.get("archive_type", "tar")
+        if archive_kind == "jar":
+            if len(targets) != 1 or sha256_file(archive_part) != members[0]["sha256"]:
+                raise ValueError("Invalid single-JAR release specification")
+            archive_part.replace(targets[0])
+            return targets, "download"
+        nested_data = None
+        if archive_kind == "zip_nested_tar":
+            with zipfile.ZipFile(archive_part) as installer:
+                nested_data = io.BytesIO(installer.read(spec["nested_member"]))
+        with tarfile.open(archive_part if nested_data is None else None,
+                          fileobj=nested_data, mode="r:*") as archive:
             for member_spec, target in zip(members, targets):
                 source = archive.extractfile(member_spec["path"])
                 if source is None:
@@ -291,6 +308,7 @@ def compile_sources(
     compile_log: Path,
     source_level: str,
     source_paths: list[Path] | None = None,
+    extra_classpath: list[Path] | None = None,
 ) -> list[dict[str, str]]:
     classes_dir.mkdir(parents=True, exist_ok=True)
     candidates = source_paths if source_paths is not None else source_root.rglob("*.java")
@@ -310,14 +328,13 @@ def compile_sources(
         str(ecj_jar),
         "-g",
         source_level,
-        "-proceedOnError",
         "-nowarn",
         "-d",
         str(classes_dir),
         "-sourcepath",
         str(source_root),
         "-classpath",
-        project_classpath(source_root, classes_dir),
+        os.pathsep.join([project_classpath(source_root, classes_dir), *(str(p) for p in extra_classpath or [])]),
     ]
     cmd.append(f"@{argfile}")
     result = run(cmd, cwd=repo_root, log_path=compile_log, check=False)
@@ -356,7 +373,13 @@ def parse_tsv(tsv_path: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
             continue
         class_name = parts[1]
         graph = by_class[class_name]
-        if rec == "METHOD":
+        if rec == "CLASS":
+            graph["class_metadata"] = {"concrete_methods": int(parts[2]), "source_file": parts[3] if len(parts) > 3 else ""}
+        elif rec == "CLASS_METHOD":
+            graph["class_metadata"].setdefault("method_keys", []).append(parts[2])
+        elif rec == "CLASS_FIELD":
+            graph["class_metadata"].setdefault("field_names", []).append(parts[2])
+        elif rec == "METHOD":
             graph["methods"].append(
                 {
                     "method_id": parts[2],
@@ -475,6 +498,7 @@ def parse_tsv(tsv_path: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
                 "nodes": nodes,
                 "edges": edges,
                 "methods": methods,
+                "bytecode_class": graph.get("class_metadata", {}),
             },
             "tensors": tensors,
         }
@@ -647,68 +671,6 @@ def build_tensors(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> d
     }
 
 
-def make_placeholder_graph(dataset_name: str, class_name: str, source_path: str, label: int | None) -> dict[str, Any]:
-    gid = graph_id(dataset_name, class_name)
-    method_id = "__placeholder__.cfg#0[p0]"
-    nodes = [
-        {
-            "id": 0,
-            "file_id": class_name,
-            "method_id": method_id,
-            "node_type": "ENTRY",
-            "node_type_id": NODE_TYPE_TO_ID["ENTRY"],
-            "stmt_kind": "NO_STMT",
-            "stmt_kind_id": STMT_KIND_TO_ID["NO_STMT"],
-            "invoke_kind": "NO_INVOKE",
-            "invoke_kind_id": INVOKE_KIND_TO_ID["NO_INVOKE"],
-            "instruction_flags": empty_instruction_flags(),
-            "line_start": None,
-            "line_end": None,
-            "snippet": "__ENTRY__",
-            "is_synthetic": True,
-        },
-        {
-            "id": 1,
-            "file_id": class_name,
-            "method_id": method_id,
-            "node_type": "EXIT",
-            "node_type_id": NODE_TYPE_TO_ID["EXIT"],
-            "stmt_kind": "NO_STMT",
-            "stmt_kind_id": STMT_KIND_TO_ID["NO_STMT"],
-            "invoke_kind": "NO_INVOKE",
-            "invoke_kind_id": INVOKE_KIND_TO_ID["NO_INVOKE"],
-            "instruction_flags": empty_instruction_flags(),
-            "line_start": None,
-            "line_end": None,
-            "snippet": "__EXIT__",
-            "is_synthetic": True,
-        },
-    ]
-    edges = [
-        {
-            "source": 0,
-            "target": 1,
-            "edge_type": "CFG_FALLTHROUGH",
-            "edge_type_id": EDGE_TYPE_TO_ID["CFG_FALLTHROUGH"],
-        }
-    ]
-    annotate_cfg_roles(nodes, edges)
-    graph = {
-        "graph_id": gid,
-        "dataset_name": dataset_name,
-        "file_id": class_name,
-        "source_path": source_path,
-        "label": label,
-        "num_nodes": 2,
-        "num_edges": 1,
-        "node_feature_dim": STRUCTURAL_FEATURE_DIM,
-        "nodes": nodes,
-        "edges": edges,
-        "methods": [{"method_id": method_id, "kind": "placeholder", "entry_node": 0, "exit_node": 1}],
-    }
-    return {"graph": graph, "tensors": build_tensors(nodes, edges)}
-
-
 def prepare_dirs(output_dir: Path, build_dir: Path, clean: bool) -> tuple[Path, Path, Path]:
     graphs_dir = output_dir / "graphs"
     tensors_dir = output_dir / "tensors"
@@ -736,7 +698,8 @@ def load_source_roots(summary_path: Path) -> dict[str, Path]:
 
 def load_mapped_rows(input_csv: Path, dataset_filter: str | None) -> pd.DataFrame:
     df = pd.read_csv(input_csv)
-    required = {"dataset_name", "name", "source_path", "match_strategy", "bug"}
+    required = {"dataset_name", "name", "source_path", "match_strategy", "bug",
+                "source_sha256", "source_kind", "binary_name", "class_begin_line", "class_end_line"}
     missing = sorted(required - set(df.columns))
     if missing:
         raise ValueError(f"Missing required CFG input columns: {missing}")
@@ -769,7 +732,9 @@ def extract_dataset_cfgs(
     release_status: str,
 ) -> tuple[dict[str, Any], list[dict[str, str]], dict[str, Any]]:
     dataset_build_dir = build_dir / sanitize_filename(dataset_name)
+    dataset_build_dir.mkdir(parents=True, exist_ok=True)
     classes_dir = dataset_build_dir / "classes"
+    classes_dir.mkdir(parents=True, exist_ok=True)
     argfile = dataset_build_dir / "javac_sources.txt"
     class_list = dataset_build_dir / "class_list.txt"
     soot_tsv = dataset_build_dir / "soot_cfg.tsv"
@@ -779,16 +744,30 @@ def extract_dataset_cfgs(
     ecj_log = logs_dir / f"{sanitize_filename(dataset_name)}_ecj_compile.log"
     soot_log = logs_dir / f"{sanitize_filename(dataset_name)}_soot_extractor.log"
 
-    compile_issues = compile_sources(
-        repo_root,
-        dataset_name,
-        source_root,
-        classes_dir,
-        argfile,
-        ecj_log,
-        source_level,
-    )
-    class_names = sorted(mapped["name"].astype(str).tolist())
+    compile_issues = []
+    supplemental_classes = 0
+    if not release_jars:
+        compile_issues = compile_sources(
+            repo_root, dataset_name, source_root, classes_dir, argfile, ecj_log, source_level,
+        )
+        if compile_issues:
+            raise RuntimeError(f"Strict compilation failed for {dataset_name}; see {ecj_log}. Supply exact-release bytecode; no partial build will be used.")
+    else:
+        # Some distributions omit source tools (e.g. Xalan's synthetic package).
+        # Compile only genuinely missing mapped types against the exact release.
+        available = set()
+        for jar in release_jars:
+            with zipfile.ZipFile(jar) as archive:
+                available.update(n[:-6].replace("/", ".") for n in archive.namelist() if n.endswith(".class"))
+        missing = mapped[~mapped["binary_name"].astype(str).isin(available)]
+        supplemental_classes = len(missing)
+        if not missing.empty:
+            compile_issues = compile_sources(repo_root, dataset_name, source_root, classes_dir,
+                argfile, ecj_log, source_level, source_paths=[Path(p) for p in missing.source_path.unique()],
+                extra_classpath=release_jars)
+            if compile_issues:
+                raise RuntimeError(f"Strict supplemental compilation failed for {dataset_name}; see {ecj_log}.")
+    class_names = sorted(mapped["binary_name"].astype(str).tolist())
     class_list.write_text("\n".join(class_names) + "\n", encoding="utf-8")
 
     soot_jar = repo_root / "tools/soot/soot-4.5.0-jar-with-dependencies.jar"
@@ -798,7 +777,8 @@ def extract_dataset_cfgs(
             "-cp",
             os.pathsep.join([str(java_classes_dir), str(soot_jar)]),
             "soot_cfg_extractor",
-            os.pathsep.join([*(str(path) for path in release_jars), str(classes_dir)]),
+            os.pathsep.join([*(str(path) for path in release_jars), str(classes_dir),
+                             *(str(path) for path in sorted(source_root.rglob("*.jar")))]),
             str(class_list),
             str(source_root),
             str(soot_tsv),
@@ -819,12 +799,14 @@ def extract_dataset_cfgs(
         )
 
     parsed, soot_failures = parse_tsv(soot_tsv)
+    binary_to_sample = dict(zip(mapped.binary_name.astype(str), mapped.name.astype(str)))
+    parsed = {binary_to_sample.get(name, name): graph for name, graph in parsed.items()}
     all_issues = [*compile_issues, *soot_run_issues]
     for failure in soot_failures:
         all_issues.append(
             {
                 "dataset_name": dataset_name,
-                "file_id": failure["file_id"],
+                "file_id": binary_to_sample.get(failure["file_id"], failure["file_id"]),
                 "source_path": "",
                 "error": failure["error"],
             }
@@ -835,12 +817,13 @@ def extract_dataset_cfgs(
         "source_root": str(source_root),
         "requested": int(len(mapped)),
         "source_level": source_level,
-        "ecj_compile_log": str(ecj_log),
+        "ecj_compile_log": str(ecj_log) if ecj_log.exists() else None,
         "soot_extractor_log": str(soot_log),
         "soot_returncode": int(result.returncode),
-        "bytecode_precedence": "official_release_then_source_build" if release_jars else "source_build",
+        "bytecode_precedence": "exact_official_release" if release_jars else "strict_source_build",
         "official_release_status": release_status,
         "official_release_jars": [str(path) for path in release_jars],
+        "supplemental_source_classes": supplemental_classes,
     }
     return parsed, all_issues, dataset_meta
 
@@ -865,6 +848,7 @@ def write_graph_outputs(
             "file_id": class_name,
             "source_path": source_path,
             "label": label,
+            "prediction_unit": "PROMISE_class",
         }
     )
     for node in graph["nodes"]:
@@ -899,6 +883,10 @@ def write_graph_outputs(
         "num_edges": int(graph["num_edges"]),
         "num_methods": int(len(graph["methods"])),
         "node_feature_dim": int(tensors["x"].shape[1]),
+        "source_sha256": graph.get("source_sha256"),
+        "bytecode_origin": graph.get("bytecode_origin"),
+        "bytecode_sha256": graph.get("bytecode_sha256"),
+        "source_alignment": graph.get("source_alignment"),
         "graph_json": str(graph_path),
         "x_npy": str(x_path),
         "node_type_id_npy": str(node_type_path),
@@ -1027,14 +1015,18 @@ def main() -> None:
     input_df = pd.read_csv(input_csv)
     mapped = load_mapped_rows(input_csv, args.dataset_name)
     source_roots = load_source_roots(summary_path)
+    preprocessing = json.loads(summary_path.read_text())
+    project_metadata = {p["dataset_name"]: p for p in preprocessing["project_summaries"]}
     java_classes_dir = compile_soot_helper(repo_root, build_dir)
 
     index_rows: list[dict[str, Any]] = []
     parse_failures: list[dict[str, str]] = []
     dataset_summaries: list[dict[str, Any]] = []
+    unavailable_rows: list[dict[str, Any]] = []
 
     for dataset_name, dataset_rows in mapped.groupby("dataset_name", sort=True):
         dataset_name = str(dataset_name)
+        print(f"CFG: {dataset_name} ({len(dataset_rows)} classes)", flush=True)
         source_root = source_roots.get(dataset_name)
         if source_root is None:
             raise ValueError(f"Missing source root for dataset {dataset_name}")
@@ -1057,21 +1049,62 @@ def main() -> None:
         )
         parse_failures.extend(issues)
 
+        declarations = {d["name"]: d for d in json.loads(Path(project_metadata[dataset_name]["source_analysis_file"]).read_text())["declarations"]}
         parsed_ids = set(parsed)
         soot_count = 0
-        placeholder_count = 0
+        unavailable_count = 0
+        failed_classes = {issue["file_id"] for issue in issues if issue["file_id"] != "__global__"}
+        origins = {}
+        for jar in release_jars:
+            with zipfile.ZipFile(jar) as archive:
+                digest = sha256_file(jar)
+                for member in archive.namelist():
+                    if member.endswith(".class"):
+                        origins.setdefault(member[:-6].replace("/", "."), (str(jar), digest))
         for _, row in dataset_rows.sort_values("name").iterrows():
             class_name = str(row["name"])
             source_path = str(row["source_path"])
             label = int(row["bug"]) if pd.notna(row["bug"]) else None
-            if class_name in parsed:
-                result = parsed[class_name]
-                extraction_mode = "soot"
-                soot_count += 1
-            else:
-                result = make_placeholder_graph(dataset_name, class_name, source_path, label)
-                extraction_mode = "placeholder"
-                placeholder_count += 1
+            if sha256_file(Path(source_path)) != row.source_sha256:
+                raise ValueError(f"Source changed since preprocessing: {source_path}")
+            if class_name not in parsed or class_name in failed_classes:
+                if class_name not in failed_classes:
+                    parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "missing_bytecode_class"})
+                continue
+            result = parsed[class_name]
+            metadata = result["graph"].get("bytecode_class", {})
+            if metadata.get("source_file") and metadata["source_file"] != Path(source_path).name:
+                parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "bytecode_source_filename_mismatch"})
+                continue
+            declaration = declarations[class_name.replace("$", ".")]
+            if not (set(declaration["method_keys"]) <= set(metadata.get("method_keys", []))
+                    and set(declaration["field_names"]) <= set(metadata.get("field_names", []))):
+                parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "bytecode_source_members_mismatch"})
+                continue
+            if metadata.get("concrete_methods") == 0:
+                if declaration.get("concrete_method_keys"):
+                    parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "source_body_missing_in_bytecode"})
+                    continue
+                unavailable_rows.append({"dataset_name": dataset_name, "name": class_name, "source_path": source_path,
+                                         "source_kind": row.source_kind, "reason": "no_executable_bytecode"})
+                unavailable_count += 1
+                continue
+            if len(result["graph"]["methods"]) != metadata.get("concrete_methods"):
+                parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "incomplete_method_coverage"})
+                continue
+            lines = [n["line_start"] for n in result["graph"]["nodes"] if n.get("line_start") is not None]
+            if lines and not any(int(row.class_begin_line) <= line <= int(row.class_end_line) for line in lines):
+                parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "no_bytecode_line_in_source_class_range"})
+                continue
+            if not lines and not release_jars:
+                parse_failures.append({"dataset_name": dataset_name, "file_id": class_name, "error": "source_build_missing_debug_lines"})
+                continue
+            result["graph"]["source_alignment"] = "release_class_members_and_debug_lines" if lines else "release_class_members_debug_stripped"
+            compiled_class = build_dir / dataset_name / "classes" / (str(row.binary_name).replace(".", "/") + ".class")
+            origin, digest = origins.get(str(row.binary_name), (str(compiled_class), sha256_file(compiled_class) if compiled_class.exists() else "missing"))
+            result["graph"].update(source_sha256=row.source_sha256, bytecode_origin=origin, bytecode_sha256=digest)
+            extraction_mode = "soot"
+            soot_count += 1
             index_row = write_graph_outputs(
                 result=result,
                 dataset_name=dataset_name,
@@ -1098,9 +1131,10 @@ def main() -> None:
         dataset_summaries.append(
             {
                 **dataset_meta,
-                "graphs": int(len(dataset_rows)),
+                "graphs": int(soot_count),
+                "unavailable_no_executable_code": int(unavailable_count),
                 "soot_graphs": int(soot_count),
-                "placeholder_graphs": int(placeholder_count),
+                "placeholder_graphs": 0,
                 "cfg_edges": int(sum(row["num_edges"] for row in index_rows if row["dataset_name"] == dataset_name)),
                 "issues": int(sum(1 for issue in issues if issue.get("dataset_name") == dataset_name)),
             }
@@ -1144,6 +1178,7 @@ def main() -> None:
         "stmt_kind_vocab_size": len(STMT_KIND_TO_ID),
         "invoke_kind_vocab_size": len(INVOKE_KIND_TO_ID),
         "edge_type_vocab_size": len(EDGE_TYPE_TO_ID),
+        "unavailable_no_executable_code": len(unavailable_rows),
         "backend": "soot",
         "graph_view": "cfg",
         "construction": "exceptional_control_flow",
@@ -1153,6 +1188,7 @@ def main() -> None:
 
     summary_path = output_dir / "cfg_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    pd.DataFrame(unavailable_rows, columns=["dataset_name", "name", "source_path", "source_kind", "reason"]).to_csv(output_dir / "unavailable_views.csv", index=False)
     (output_dir / "parse_failures.json").write_text(json.dumps(parse_failures, indent=2), encoding="utf-8")
     (output_dir / "validation_issues.json").write_text(json.dumps(validation_issues, indent=2), encoding="utf-8")
     print(
@@ -1163,6 +1199,8 @@ def main() -> None:
     )
     print(f"index={cfg_index_path}")
     print(f"summary={summary_path}")
+    if parse_failures or validation_issues:
+        raise SystemExit("CFG extraction incomplete: see parse_failures.json and validation_issues.json. No substitute graphs were generated.")
 
 
 if __name__ == "__main__":

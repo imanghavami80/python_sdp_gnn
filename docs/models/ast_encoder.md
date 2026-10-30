@@ -1,13 +1,15 @@
-# 09 — AST Encoder
+# AST encoder
 
 **Implementation:** `src/thesis_project/models/ast_encoder.py`
 
 ## Responsibility
 
-The AST encoder converts one variable-size file AST into one fixed-size file
+The AST encoder converts one variable-size class AST into one fixed-size class
 embedding. During supervised encoder training, a classifier head maps that
-embedding to a defect logit. The final NDG pipeline uses the embedding, not the
-AST classifier prediction.
+embedding to a defect logit. The four-view fusion module consumes the learned embedding.
+
+The current preparation supplies 2,979 class-scoped JavaParser ASTs with no
+fallbacks. See the [preparation report](../pipeline/data_preparation.md).
 
 ## Input Contract
 
@@ -44,7 +46,7 @@ but should stay enabled in the main pipeline.
 3. Project the combined vector into the hidden dimension.
 4. Apply multiple GIN layers with normalization, activation, dropout, and
    residual behavior.
-5. Use gated attention pooling to aggregate all AST nodes into one file vector.
+5. Use gated attention pooling to aggregate all AST nodes into one class vector.
 6. Project the pooled vector to the configured output dimension.
 
 GIN is used because ASTs are primarily structural, tree-like graphs. Attention
@@ -76,7 +78,7 @@ training.
 
 ## Outputs
 
-Given `B` file ASTs and output dimension `D`, the encoder returns `[B, D]`.
+Given `B` class ASTs and output dimension `D`, the encoder returns `[B, D]`.
 Attention weights, when requested, contain one value per input node.
 
 Attention is not a causal explanation. It provides only an approximate signal
@@ -93,4 +95,4 @@ of which nodes influenced pooling more strongly.
 - Keep node-type IDs categorical and trainable.
 - Update extraction vocabularies, config validation, loaders, and tests together
   when changing the input contract.
-- Preserve one output embedding per file graph.
+- Preserve one output embedding per class graph.

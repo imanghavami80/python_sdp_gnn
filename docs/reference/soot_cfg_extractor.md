@@ -6,7 +6,7 @@
 
 This Java helper is the semantic backend for CFG extraction. The Python CFG
 script compiles it, invokes it once per project, parses its tab-separated output,
-adds file-level features, validates graphs, and writes the final dataset.
+adds class-level features, validates graphs, and writes the final dataset.
 
 The helper is not intended to be run directly during normal pipeline use.
 
@@ -14,17 +14,16 @@ The helper is not intended to be run directly during normal pipeline use.
 
 At runtime it receives:
 
-- A directory containing partially compiled project classes.
-- The project classpath.
-- The mapped class names that need CFG extraction.
+- A classpath of exact-release JARs and any strictly compiled supplemental classes.
+- A UTF-8 text file listing the mapped binary class names to extract.
+- The project source root for class-loading context.
 - A path for its tab-separated output.
 
 Soot is configured to tolerate missing external dependencies through phantom
 references, which is necessary for legacy PROMISE projects. Its first backend
 argument is a bytecode classpath rather than a single class directory. This
-lets the Python stage place checksum-verified, exact-release Camel/Synapse JARs
-before partial ECJ output, so an invalid compiler-error method is not accepted
-when valid official bytecode is available.
+lets the Python stage use checksum-verified release JARs. Partial ECJ output is
+not accepted. Missing source tools may be compiled strictly against release libraries.
 
 ## Method Graph Construction
 
@@ -40,7 +39,7 @@ For every concrete method or constructor body:
 8. Distinguish caught exception flow from exceptions escaping the method.
 9. Emit method, node, and edge records.
 
-The Python wrapper aggregates all emitted methods for one class/file.
+The Python wrapper aggregates all emitted methods for one labeled class.
 
 ## Statement Semantics
 
@@ -64,7 +63,7 @@ exceptions. Python maps emitted names to stable IDs in `edge_type_vocab.json`.
 
 ## Interchange Format
 
-The helper emits escaped tab-separated records. Record families include method,
+The helper emits escaped tab-separated records. Record families include class metadata, method/field signatures, method,
 node, edge, class failure, and method failure records. This format keeps the Java
 component independent from Python JSON and NumPy dependencies.
 
@@ -76,8 +75,10 @@ update behavioral graph tests in the same change.
 - A class load/body failure is emitted rather than terminating the project run.
 - Method-level failures remain associated with their class and signature.
 - Compiler-generated unresolved-problem method bodies are rejected.
-- The Python wrapper decides whether a real graph is sufficient or a tagged
-  placeholder is required.
+- The Python wrapper requires complete concrete-method coverage and checks
+  source/bytecode class members. Failures stop preparation.
+- Zero-concrete-method classes are recorded as a legitimately unavailable CFG
+  view. No placeholder is generated.
 
 ## Extension Rules
 

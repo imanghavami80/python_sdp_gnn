@@ -1,0 +1,594 @@
+{
+  "ant-1.7": {
+    "url": "https://archive.apache.org/dist/ant/binaries/apache-ant-1.7.0-bin.tar.gz",
+    "archive_sha256": "c1de8b89c9bebaea978964f1cab92f5dd2a7e4d47850a5bb8db13434c3fcdcb6",
+    "members": [
+      {
+        "path": "apache-ant-1.7.0/lib/ant-antlr.jar",
+        "sha256": "15a46599a75fff115256038133667b93f1f8163713fe518afabf05562c080b0a"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-apache-bcel.jar",
+        "sha256": "d3286f44fd7f56b7e624ec4bf07b517e51cd7db38ec1495445f262ae416e062b"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-apache-bsf.jar",
+        "sha256": "d77cc605c08d3237fe9a537c7d38918f29f5c7950f5018b5b6203533ead17bac"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-apache-log4j.jar",
+        "sha256": "8ba57966ba5c1a5e836b9292286bb131e7f21df871d607d8508e1806210ea39f"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-apache-oro.jar",
+        "sha256": "4d7f2bb20fa696ef9701ff23848946c16a3e2d337996f456ca72f144e2951f49"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-apache-regexp.jar",
+        "sha256": "d8a483e4b519af5ec47acf593c8522ac1595460acd25ff7d15eb0c257f532295"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-apache-resolver.jar",
+        "sha256": "cb452146bc40ee21a0f0413859865a35952fcf5a5b907a8a4b5f57eff20a6996"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-commons-logging.jar",
+        "sha256": "e8298315a91345b8e356eff69640ae66a3c8f5f7fde81445151b0024565103e0"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-commons-net.jar",
+        "sha256": "b072e212d2111f1681da11937c25d48e3595cf3e121f51c7adea6bb40164f705"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-jai.jar",
+        "sha256": "ea37b41f0b18b450b65edc0ceb32f207db07926db54b57138d6d37ab0a45d4cd"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-javamail.jar",
+        "sha256": "14975cd5dc380982b86f364eae827991d84271ace15ac71987c07b693b242b0c"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-jdepend.jar",
+        "sha256": "4a81e4930113847d4de2c58319e15040b733d1c921bb162029c1d447d672f890"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-jmf.jar",
+        "sha256": "fe1f38dd2bd069d58c2f15b575b0157c2205e5353348a74ad300e83966a1729b"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-jsch.jar",
+        "sha256": "ca5bded1eca03f5921405f356776adef841fcc22219060d26e3a53c6e542bb6f"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-junit.jar",
+        "sha256": "3d67cf55c0e81d410f0171c9869b5914e47e94a5530034c1c0018b953fff4c78"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-launcher.jar",
+        "sha256": "72b3d03e0d7d86a56513ec38dd4cd6abe3da6620189be222ab255352cb6eba4a"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-netrexx.jar",
+        "sha256": "28bd6d1a3014253e7fa90bb3323b8a47dda2dcef1a63ea348559820d4a637820"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-nodeps.jar",
+        "sha256": "1e01104e96edb64c4c25b444e8e5f630886af6709118c86e8c5acf630162a321"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-starteam.jar",
+        "sha256": "fb924fbec150f46e3917e27e776a011d2d4cba0610160403df5b2959d4290f09"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-stylebook.jar",
+        "sha256": "7a370cccb21f266de6c74dc020f78c26cfb1c3081f43e4ad6c96a621bae4d919"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-swing.jar",
+        "sha256": "b62b957f58facfe87b5bd2d2f8aca48bcd8cd465565481be018198172df01f7a"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-testutil.jar",
+        "sha256": "f4fca0e1e1bab8875476289de3ebbc335ad33ed1b8d46a5bb4435b5e8883251e"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-trax.jar",
+        "sha256": "554fbe619f642fbe78ff8bbc816eab73c95c699c269d6390c09168a0c875b17e"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant-weblogic.jar",
+        "sha256": "b4300bf20bbbb56196cbc6037a40492e2c574e01a1838d5b832754bad9cabdb0"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/ant.jar",
+        "sha256": "92f72307e7440f1e352c916f2438d2bbab3ffd2cf730c71316117ad04abadea8"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/xercesImpl.jar",
+        "sha256": "f95f3ad141bdff5a64962f6c26b4f18ecf0975cd3a68802712284b9e6db37e1b"
+      },
+      {
+        "path": "apache-ant-1.7.0/lib/xml-apis.jar",
+        "sha256": "ec225a1c66d4505fecd1ad7644ce4477e626f439fd9230dbf8338cebdfc3a0e5"
+      }
+    ]
+  },
+  "jedit-4.1": {
+    "url": "https://downloads.sourceforge.net/project/jedit/jedit/4.1/jedit41install.jar",
+    "archive_sha256": "23a05f0d2da55c9e2ee3057bdc043fd044fccba261096d08d49579d28826a502",
+    "archive_type": "zip_nested_tar",
+    "nested_member": "installer/jedit-program.tar.bz2",
+    "members": [
+      {
+        "path": "jedit.jar",
+        "sha256": "39e3896483a86841543850866e9b583aa49f6fd61f54207c98fad0d5a6852c07"
+      },
+      {
+        "path": "jars/LatestVersion.jar",
+        "sha256": "c52b06c5b6d7a3d7b8808f8b4562f34638a0306b959b65571cd4e2a8f1147310"
+      },
+      {
+        "path": "jars/QuickNotepad.jar",
+        "sha256": "86bb5dfa41fa74eebdcad9120b821899da96d5ac43ee09829ebd25472dac5c2e"
+      }
+    ]
+  },
+  "xalan-2.6": {
+    "url": "https://repo.maven.apache.org/maven2/xalan/xalan/2.6.0/xalan-2.6.0.jar",
+    "archive_sha256": "d07e3fd6276ec1d5eeea5a3be919261049930ba214d50be4e315f2988dc8d7b1",
+    "archive_type": "jar",
+    "members": [
+      {
+        "path": "xalan-2.6.0.jar",
+        "sha256": "d07e3fd6276ec1d5eeea5a3be919261049930ba214d50be4e315f2988dc8d7b1"
+      }
+    ]
+  },
+  "poi-3.0": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/poi/poi/3.0-FINAL/poi-3.0-FINAL.jar",
+    "archive_sha256": "aa8989d0242f2ae4ae53d248311a4c11a799b0367598d24b0ec3c5916b244c61",
+    "archive_type": "jar",
+    "members": [
+      {
+        "path": "poi-3.0-FINAL.jar",
+        "sha256": "aa8989d0242f2ae4ae53d248311a4c11a799b0367598d24b0ec3c5916b244c61"
+      }
+    ]
+  },
+  "lucene-2.4": {
+    "url": "https://archive.apache.org/dist/lucene/java/lucene-2.4.0.tar.gz",
+    "archive_sha256": "a7d5ebb5fd9b75fd3b159067df20a958d9f006b1106d62cf93933e18c8f3dc15",
+    "members": [
+      {
+        "path": "lucene-2.4.0/contrib/analyzers/lucene-analyzers-2.4.0.jar",
+        "sha256": "79fa3810da825f2fb6cbcd019441afe5a7c3a2747a5d385c4970f4ce53f2b31f"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/ant/lucene-ant-2.4.0.jar",
+        "sha256": "a1597fd11db345fba8bee23a20049589f5eecc62ce244dc176c00e33e86ddffa"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/benchmark/lucene-benchmark-2.4.0.jar",
+        "sha256": "dd164e429fe8cbf196f94b421cdcd7157896b68e49c549206cb6814ce4f1099c"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/highlighter/lucene-highlighter-2.4.0.jar",
+        "sha256": "ffaa844d3c23ebd11300902097a863fa5e4f77f5512f5dea2f38770f81b462a1"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/instantiated/lucene-instantiated-2.4.0.jar",
+        "sha256": "04fc5f9e2dd7382be32c4b03dfcf065ef2f1b2a3fd8ff1971874ec497528c3c6"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/lucli/lucene-lucli-2.4.0.jar",
+        "sha256": "e645f3621e1f895f78c906d2f2e7eb3c8725ddc7d9e10724eec799b69343a458"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/memory/lucene-memory-2.4.0.jar",
+        "sha256": "579370ecbfe37b021552e7f89705c1e0acbc231dbe730fdf60e6f119293727e2"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/misc/lucene-misc-2.4.0.jar",
+        "sha256": "2f953d7b7a19b92f2005dc6bdd7e425b15bbdf15ef94f8529d2f103ef064c6fd"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/queries/lucene-queries-2.4.0.jar",
+        "sha256": "02e872d231332c6c0c60eb5513148eac67486afd3ceb69c5764e8ada3e20ecf3"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/regex/lucene-regex-2.4.0.jar",
+        "sha256": "d654e06a33b540677e7ce9df1646d5a79c4116aa708117c1ea8a23328d2240c3"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/similarity/lucene-similarity-2.4.0.jar",
+        "sha256": "bba43e1c974eab6e6d3b883f75497efd089a39dbf131051d4040c1a83df8371f"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/snowball/lucene-snowball-2.4.0.jar",
+        "sha256": "150ee79ea32fca035332dbdfb4d380a011eaa0f26f62c232db8af2b87e116f05"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/spellchecker/lucene-spellchecker-2.4.0.jar",
+        "sha256": "00bfd99c09e9a48cb6c78155d870c84f154040e81cad5833d7911cb324df2a3d"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/surround/lucene-surround-2.4.0.jar",
+        "sha256": "9aad30904bae5db8d92c6756d2be389df087eda4d16937b4a45e0aebef98d963"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/swing/lucene-swing-2.4.0.jar",
+        "sha256": "c1891034ac70db1ccf542bb21fc62333a22ffcc02053e95ce2272a62256b1802"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/wikipedia/lucene-wikipedia-2.4.0.jar",
+        "sha256": "1f2f59a362583a6a511cf07aa1b4895b55d28d44cab6183e2415bb6daf350d9b"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/wordnet/lucene-wordnet-2.4.0.jar",
+        "sha256": "a20b5c73bb8f205723e4907fc8b646b416fd814a58e70828d15837bd8db47406"
+      },
+      {
+        "path": "lucene-2.4.0/contrib/xml-query-parser/lucene-xml-query-parser-2.4.0.jar",
+        "sha256": "fabe7f6e0b9eaa338ac468db4ab78b7131251542eb40b4c93b6cbc1c0a367830"
+      },
+      {
+        "path": "lucene-2.4.0/lucene-core-2.4.0.jar",
+        "sha256": "d386dd0ef662634f4b0ab8377f4f3e423d41dcbf11f27ad3ff33d7fa51ba59bf"
+      },
+      {
+        "path": "lucene-2.4.0/lucene-demos-2.4.0.jar",
+        "sha256": "74303cc2d64c2e493ce0ff92536d0e13ae22715394a1318f642f3e8804808a4d"
+      }
+    ]
+  },
+  "synapse-1.2": {
+    "url": "https://archive.apache.org/dist/synapse/1.2/synapse-1.2-bin.tar.gz",
+    "archive_sha256": "a5bba4375902a8c0d98b529499e98582b58d8111ec29befdc410d09f38fa5d79",
+    "members": [
+      {
+        "path": "synapse-1.2/lib/commons-collections-3.1.jar",
+        "sha256": "c1547d185ba6880bcc2da261c5f7533512b6ffdbbc1898db5b793c0cb830fcf0"
+      },
+      {
+        "path": "synapse-1.2/lib/jsch-0.1.31.jar",
+        "sha256": "824e57145cbbd3d380b93acb691c94923d232fff089b0e45049fb4af96c17671"
+      },
+      {
+        "path": "synapse-1.2/lib/xalan-2.7.0.jar",
+        "sha256": "bf1f065efd6e3d5cb964db4130815752015873338999d23dcafc2dbc89fc7d9b"
+      },
+      {
+        "path": "synapse-1.2/lib/wstx-asl-3.2.4.jar",
+        "sha256": "d21a99d72eaffcd56817b011f213f0add9bf4e413b103986853ea4f3f8e5e13e"
+      },
+      {
+        "path": "synapse-1.2/lib/mail-1.4.jar",
+        "sha256": "424204171612af4c6d08bfb0dc448ce2027f74cc4146836bc95c1ca2a84ec299"
+      },
+      {
+        "path": "synapse-1.2/lib/activation-1.1.jar",
+        "sha256": "2881c79c9d6ef01c58e62beea13e9d1ac8b8baa16f2fc198ad6e6776defdcdd3"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-io-1.4.jar",
+        "sha256": "a7f713593007813bf07d19bd1df9f81c86c0719e9a0bb2ef1b98b78313fc940d"
+      },
+      {
+        "path": "synapse-1.2/lib/axiom-impl-1.2.7.jar",
+        "sha256": "acb1785664f5b53c5d1878327cf17bcc4c22870d364a6fae80a428b36a7beffe"
+      },
+      {
+        "path": "synapse-1.2/lib/axiom-api-1.2.7.jar",
+        "sha256": "441978435eb05c1c0516063736ee60fd8a04543668666d3a52e64a158e192eca"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-logging-1.1.jar",
+        "sha256": "9e8d01f172301b966f1f404aa6fc0bdbec478ae9197256ad95bfcad1ef927601"
+      },
+      {
+        "path": "synapse-1.2/lib/jaxen-1.1.1.jar",
+        "sha256": "160958f42f60fff817d6c0b1b02fd9284b3f0fcb46e61d38866f65b7af4d329d"
+      },
+      {
+        "path": "synapse-1.2/lib/geronimo-stax-api_1.0_spec-1.0.1.jar",
+        "sha256": "124235815fba376b0c20ed37f79d691fa26b4e00297a4ab27b6ca05ceb591348"
+      },
+      {
+        "path": "synapse-1.2/lib/axiom-dom-1.2.7.jar",
+        "sha256": "7a61d53a1a39396983a9d40b78a31b5864e0134f57949ea110614d416b1c9bdb"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-kernel-1.4.jar",
+        "sha256": "b338d509fc59adbaa265111e7f49d4d28711c306ee2f6ca4815c3f4f3907e2fa"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-httpclient-3.1.jar",
+        "sha256": "dbd4953d013e10e7c1cc3701a3e6ccd8c950c892f08d804fabfac21705930443"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-codec-1.3.jar",
+        "sha256": "1bafd2ece2e88db4cdf835a7f8f0de65fab5b1147977a5dcc59b7c1b8c6f5080"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-fileupload-1.2.jar",
+        "sha256": "b570cacc936c8b6ed4b7741219de8782a6a796c6f929e97625a888847a8df1f3"
+      },
+      {
+        "path": "synapse-1.2/lib/httpcore-4.0-beta1.jar",
+        "sha256": "d41e085e72311c7a8a50d3b34f5a0e848011bc3105e2335ec8c7436bf9da4c65"
+      },
+      {
+        "path": "synapse-1.2/lib/httpcore-nio-4.0-beta1.jar",
+        "sha256": "8401fe2b521ad78684d0f4debec6d2529af3d404f5b028a4960f0200aa813757"
+      },
+      {
+        "path": "synapse-1.2/lib/wsdl4j-1.6.2.jar",
+        "sha256": "e90120d26f1a163c5843c7a758d0a0c950d1b0970268ad0770d6c1cc50508c43"
+      },
+      {
+        "path": "synapse-1.2/lib/backport-util-concurrent-2.2.jar",
+        "sha256": "0e7e885786c6da668ff3ca98be810111fa565e698f70ce9238b08ecb131eb54b"
+      },
+      {
+        "path": "synapse-1.2/lib/XmlSchema-1.4.2.jar",
+        "sha256": "685393370cf7a777bcf49bae509d4bbb597e4077399f81298d77d5905cdd774a"
+      },
+      {
+        "path": "synapse-1.2/lib/neethi-2.0.4.jar",
+        "sha256": "3e3a8c756b48ec74baef85b942b196184b7556764268009413a950ac7af33440"
+      },
+      {
+        "path": "synapse-1.2/lib/woden-api-1.0M8.jar",
+        "sha256": "b74b8208828e5d42fa3b7ede799fe0fc4513b512e2aa929c33f3083cf26b39b4"
+      },
+      {
+        "path": "synapse-1.2/lib/xmlParserAPIs-2.6.0.jar",
+        "sha256": "1c2867be1faa73c67e9232631241eb1df4cd0763048646e7bb575a9980e9d7e5"
+      },
+      {
+        "path": "synapse-1.2/lib/woden-impl-dom-1.0M8.jar",
+        "sha256": "73c9694a1daa417dd350126155ffc08241988ce239a1b6bfabd87e876bcc6539"
+      },
+      {
+        "path": "synapse-1.2/lib/annogen-0.1.0.jar",
+        "sha256": "37de4941751c5538476ae61ae33d37a509f286dc1e293b6bec655b18c6003601"
+      },
+      {
+        "path": "synapse-1.2/lib/geronimo-jms_1.1_spec-1.0.jar",
+        "sha256": "293180afed47a7276b2180cd37baf2c89d41452b982d8b9b11fb0271303e1bc1"
+      },
+      {
+        "path": "synapse-1.2/lib/spring-xml-1.0.3.jar",
+        "sha256": "ffc6e72f73a46ac34e49ff40912bff8d73a4039bdd4cbb8f7d782bfc2a9d965f"
+      },
+      {
+        "path": "synapse-1.2/lib/spring-beans-1.2.8.jar",
+        "sha256": "473f32615143209e8bf161e01928055157669453deb76d0b9525e94d40701d75"
+      },
+      {
+        "path": "synapse-1.2/lib/spring-core-1.2.8.jar",
+        "sha256": "5f2987922d33b254bc1fc15c412b2545e345a550aed22cbc22b95cadb9338ef3"
+      },
+      {
+        "path": "synapse-1.2/lib/log4j-1.2.12.jar",
+        "sha256": "dc67378cf428c06408e7959e83bdc1518dd22ccd313e7c28a986612d65c276c7"
+      },
+      {
+        "path": "synapse-1.2/lib/saxon-8.9.jar",
+        "sha256": "b0a0786d4feb1a7d00f9b750f95d25d259f0872770ae95858e0ec33b8fb1b9cb"
+      },
+      {
+        "path": "synapse-1.2/lib/JLex-0.0.jar",
+        "sha256": "5f227722e1cc14d6b813b8efb1615e2b9d4d7e142f775b38995689f5ab78e626"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-mtompolicy-1.4.jar",
+        "sha256": "efaf313af5262144894551b123b9e35b326cecfe190c38a798b290ad38561dc2"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-lang-2.1.jar",
+        "sha256": "2ded7343dc8e57decd5e6302337139be020fdd885a2935925e8d575975e480b9"
+      },
+      {
+        "path": "synapse-1.2/lib/mockobjects-core-0.09.jar",
+        "sha256": "c7fc7bfcd008de9a3c440432623f50b180e9962b32620cdbc8551f975187b91a"
+      },
+      {
+        "path": "synapse-1.2/lib/mockobjects-jdk1.4-j2ee1.3-0.09.jar",
+        "sha256": "36ba4787b29c05b56be5806e3f03bb291d50a77690f6f66279ac70bd15f96a1f"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-saaj-1.4.jar",
+        "sha256": "9f19440184208c99a4cb8190530e9003b13cbd0acfddcc83807d7680f8373b1c"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-saaj-api-1.4.jar",
+        "sha256": "b9bf0c67fc9209e5ce23c10803cb54ae09e19b322f47dd7506d00419d84fce11"
+      },
+      {
+        "path": "synapse-1.2/lib/rampart-policy-1.4.jar",
+        "sha256": "2de2e3e888447fd0ab083b4ca63526710787131909548cc512d6577e58d9821e"
+      },
+      {
+        "path": "synapse-1.2/lib/mex-1.4.jar",
+        "sha256": "70d63f5e7f5b7d7744bee8da50ebc8bd6d6002d7af37cc30a2a13d2a03e25637"
+      },
+      {
+        "path": "synapse-1.2/lib/stax-api-1.0.1.jar",
+        "sha256": "d1968436fc216c901fb9b82c7e878b50fd1d30091676da95b2edd3a9c0ccf92e"
+      },
+      {
+        "path": "synapse-1.2/lib/opensaml-1.1.jar",
+        "sha256": "64f4e13f1002d8ae449addebaed0e44ded0659d1ffef55e333f523db4a2ba97d"
+      },
+      {
+        "path": "synapse-1.2/lib/xbean-2.2.0.jar",
+        "sha256": "902ac7199cab60a170d66cb0fc5394976cb1dc524d7b99a1c80e2bd87bef0c4c"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-codegen-1.4.jar",
+        "sha256": "17e9e64a333a7ef36d4d06e1637e67ecf5e56c6b7e5e561814cdc699357ca0df"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-adb-1.4.jar",
+        "sha256": "2400c8232c6181f4d6ad42669472ab75db9bd24858c66223cdd1f399c5f02ed9"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-xmlbeans-1.4.jar",
+        "sha256": "9e9ab239e5e161603b4055e30486461852039ab235c1b34b1349a0baae56e635"
+      },
+      {
+        "path": "synapse-1.2/lib/xmlsec-1.4.0.jar",
+        "sha256": "36b5edcf0582351ab65892e5bb6807618c4c12b95f0bc28e2c3642b53e6dcd43"
+      },
+      {
+        "path": "synapse-1.2/lib/wss4j-1.5.4.jar",
+        "sha256": "8712c6299a39760f32464b9d7585adc3da6439b9b0673766e9bffb09ee746204"
+      },
+      {
+        "path": "synapse-1.2/lib/bcprov-jdk15-132.jar",
+        "sha256": "b0bc8a4777e58427c490ed05e39af8ea93497c2fc3f103df54d7dbe12dc63ff1"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-adb-codegen-1.4.jar",
+        "sha256": "f5c92ff55fa326142abccc2f61eea324827106dbb8bf00964ee3f9204d33db84"
+      },
+      {
+        "path": "synapse-1.2/lib/rampart-trust-1.4.jar",
+        "sha256": "c3e880e114ac11dc9879d2161accd5f5c38554e7b8c6eac2ac70aab9d2ef2716"
+      },
+      {
+        "path": "synapse-1.2/lib/wso2throttle-core-1.6.jar",
+        "sha256": "f807b587e7219027f003f2cd856fe6ddbced4a3307f6cdeae1d4c6108d105704"
+      },
+      {
+        "path": "synapse-1.2/lib/oro-2.0.8.jar",
+        "sha256": "e00ccdad5df7eb43fdee44232ef64602bf63807c2d133a7be83ba09fd49af26e"
+      },
+      {
+        "path": "synapse-1.2/lib/js-1.6R5.jar",
+        "sha256": "fd4d33d107c106a9e6d1b534d67e9c9964169438a849ad1d6f1a7499dd3948e6"
+      },
+      {
+        "path": "synapse-1.2/lib/wso2caching-core-1.6.1.jar",
+        "sha256": "6818db547cdff4d4eca54ee62bb24c65d30acbc48dcf0e3c4ed2c9eec2959555"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-clustering-1.4.jar",
+        "sha256": "e39b1d55a705ba34c28712e9f364c5734be66b091e632d5c50aca6ee79a1617d"
+      },
+      {
+        "path": "synapse-1.2/lib/tribes-6.0.14.jar",
+        "sha256": "6261abec7de73acc064d42a9402501ca8cc59063562e92628097ec9eb8714d79"
+      },
+      {
+        "path": "synapse-1.2/lib/juli-6.0.14.jar",
+        "sha256": "8290f3a6c687a55fb430ec984ae59a4afbe97b1b872011932eadab6ec5a2c568"
+      },
+      {
+        "path": "synapse-1.2/lib/xmlunit-1.1.jar",
+        "sha256": "4af85e5510f77f805ae8d537d665932035a0dc463b775911e8632ec05f08ab5d"
+      },
+      {
+        "path": "synapse-1.2/lib/saxon-xqj-8.9.jar",
+        "sha256": "3f0ffffb13921a1e2070e9d8ab9d45a1bdac45a97123c546b9091247eab6bf24"
+      },
+      {
+        "path": "synapse-1.2/lib/jakarta-regexp-1.4.jar",
+        "sha256": "85ea3985d7fec552d6de6f02d8e18789c3fcd539081eb8c7c444eabf6cb3f7bc"
+      },
+      {
+        "path": "synapse-1.2/lib/mercury-core-0.91.jar",
+        "sha256": "84c861775e32ecb40a92526e0aa9f91bcb3029e083d0c186c94e593fc6144a33"
+      },
+      {
+        "path": "synapse-1.2/lib/axis2-java2wsdl-1.4.jar",
+        "sha256": "afe56d4f38ed0cb596f4934acca186f0493259bcb3c66f6e701f1d30bc5ab2e6"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-vfs-1.1-587797.jar",
+        "sha256": "06dbd4f83aefc49801353fe632d4774250288b9fe3770a9061788aa5fad34319"
+      },
+      {
+        "path": "synapse-1.2/lib/groovy-all-1.0.jar",
+        "sha256": "f48482795a4bf4fd8790376f8e74a91d6ffd89161e3e12902125e52930b39f3d"
+      },
+      {
+        "path": "synapse-1.2/lib/java-cup-0.0.jar",
+        "sha256": "17b8ec975ad8c6bb81c7bdadcb107e4181dff6c037c1a6e671bc2922cfa5054f"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-net-1.4.1.jar",
+        "sha256": "05a3611dedf90d0ab3e8ed83dec4ee49200148c09425437eb9348562fde7d83c"
+      },
+      {
+        "path": "synapse-1.2/lib/truezip-6.6.jar",
+        "sha256": "220de9c6ebc0c513dae6ce634f30d7ece2f323c0124cb85a3e64ffc8e1efa8f5"
+      },
+      {
+        "path": "synapse-1.2/lib/wrapper-3.2.3.jar",
+        "sha256": "54de7b6be77955fe54821efc28fcab2bd195cc2aabfceb29d608c12206a57918"
+      },
+      {
+        "path": "synapse-1.2/lib/rampart-core-1.4.jar",
+        "sha256": "ebeac2f3ed295ca49a41c40134c9b75a2c65be475d1ae4d9c980c40c96dccd8d"
+      },
+      {
+        "path": "synapse-1.2/lib/saxon-dom-8.9.jar",
+        "sha256": "e1dada86b5756f2a90eac76508032452d630cc8cc547056b119aa3a55adb0e93"
+      },
+      {
+        "path": "synapse-1.2/lib/bsf-all-3.0-beta2.jar",
+        "sha256": "8b8bf36990a5a51aa9b474120d60db35b37764492e34c908eb08ddf985a5dc3d"
+      },
+      {
+        "path": "synapse-1.2/lib/bcel-5.2.jar",
+        "sha256": "7b87e2fd9ac3205a6e5ba9ef5e58a8f0ab8d1a0e0d00cb2a761951fa298cc733"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-dbcp-1.2.2.jar",
+        "sha256": "fd8813beda8e5a3dcc912b9f9944a9f33c6abf856125690092cbcb061039bdaa"
+      },
+      {
+        "path": "synapse-1.2/lib/commons-pool-1.3.jar",
+        "sha256": "cac3bcf9993532e31ad88eee494e90db4ef1b255ed06697f33662d239c91a9fe"
+      },
+      {
+        "path": "synapse-1.2/lib/spring-context-1.2.8.jar",
+        "sha256": "d8a129a4e855f6438bf54cfcf6981567fd72b6afc388862fc810e055d3ba097c"
+      },
+      {
+        "path": "synapse-1.2/lib/spring-aop-1.2.8.jar",
+        "sha256": "bc75b456f7ada7a886a3d3002cd20a7f71385d923614e5f9752fa5a0c668102e"
+      },
+      {
+        "path": "synapse-1.2/lib/quartz-1.6.0.jar",
+        "sha256": "5333e1a533022952832317f0593256ba87b3c572cc7cafb5ea0d80f099b4c48c"
+      },
+      {
+        "path": "synapse-1.2/lib/endorsed/xml-apis-1.0.b2.jar",
+        "sha256": "8232f3482c346d843e5e3fb361055771c1acc105b6d8a189eb9018c55948cf9f"
+      },
+      {
+        "path": "synapse-1.2/lib/endorsed/xercesImpl-2.8.1.jar",
+        "sha256": "f95f3ad141bdff5a64962f6c26b4f18ecf0975cd3a68802712284b9e6db37e1b"
+      },
+      {
+        "path": "synapse-1.2/lib/synapse-core-1.2.jar",
+        "sha256": "4eae83b64affe4aed859028d25bf71be4b937648e9940e92658ea8660a6cd772"
+      },
+      {
+        "path": "synapse-1.2/lib/synapse-samples-1.2.jar",
+        "sha256": "af59158bc4f425f3d9d44a714404aefbe60fe3369442a459372d6a8cacc55dbf"
+      },
+      {
+        "path": "synapse-1.2/lib/synapse-extensions-1.2.jar",
+        "sha256": "8dd1e1cf3ee1d589c6a968548d6be5c2e7c48643f7f488c095ef5e271be3019f"
+      },
+      {
+        "path": "synapse-1.2/lib/synapse-transports-1.2.jar",
+        "sha256": "85088f180778abdcdcccbf8c431c53cf3ba81cc4815f7c5632980eabb37e29e1"
+      }
+    ]
+  }
+}

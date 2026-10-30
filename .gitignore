@@ -1,8 +1,10 @@
 # Existing folders to keep out of version control
-projects_old/
-projects_new/
+projects_old_1/
+projects_old_2/
+projects/
 proposal/
-outputs_old/
+outputs_old_1/
+outputs_old_2/
 outputs/
 MY_FOLDER/
 

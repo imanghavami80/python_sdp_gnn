@@ -17,6 +17,7 @@ import javalang
 import numpy as np
 import pandas as pd
 from javalang.ast import Node
+from java_source import analyze_sources
 from ndg_resolution import ProjectTypes, ScopedCalls, executables
 
 EDGE_TYPES = [
@@ -52,14 +53,6 @@ METRIC_COLUMNS = [
     "max_cc",
     "avg_cc",
 ]
-LEGACY_IDENTIFIER_PATTERN = re.compile(r"\b(enum|assert)\b")
-
-
-def normalize_legacy_identifiers(code: str) -> str:
-    """Rename pre-Java-5 identifiers that modern Java parsers reserve."""
-    return LEGACY_IDENTIFIER_PATTERN.sub(lambda match: f"legacy_{match.group(1)}", code)
-
-
 def sanitize_filename(value: str, max_len: int = 180) -> str:
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
     if len(safe) <= max_len:
@@ -153,19 +146,6 @@ class DependencyCollector:
         if source_name == target_name:
             return
         self.relations.add((source_name, target_name, edge_type))
-
-
-def parse_java_source(source_path: Path) -> tuple[Node, str, str | None]:
-    code = source_path.read_text(encoding="utf-8", errors="ignore")
-    try:
-        return javalang.parse.parse(code), "javalang", None
-    except Exception as strict_error:  # noqa: BLE001
-        normalized_code = normalize_legacy_identifiers(code)
-        try:
-            return javalang.parse.parse(normalized_code), "legacy_normalized", repr(strict_error)
-        except Exception as fallback_error:  # noqa: BLE001
-            message = f"strict={strict_error!r}; legacy_normalized={fallback_error!r}"
-            raise RuntimeError(message) from fallback_error
 
 
 def build_type_resolver(
@@ -284,7 +264,7 @@ def load_source_roots(summary_path: Path) -> dict[str, Path]:
 
 def load_mapped_rows(input_csv: Path, dataset_filter: str | None) -> tuple[pd.DataFrame, pd.DataFrame]:
     df = pd.read_csv(input_csv)
-    required = {"dataset_name", "name", "bug", "source_path", "match_strategy"}
+    required = {"dataset_name", "name", "bug", "source_path", "match_strategy", "source_sha256"}
     missing = sorted(required - set(df.columns))
     if missing:
         raise ValueError(f"Missing required NDG input columns: {missing}")
@@ -359,6 +339,7 @@ def build_project_ndg(
             "dataset_name": dataset_name,
             "name": str(row["name"]),
             "source_path": str(row["source_path"]),
+            "source_sha256": str(row["source_sha256"]),
             "bug": int(row["bug"]),
             "label": int(float(row["bug"]) > 0),
             "features": {feature: float(row[feature]) for feature in features},
@@ -366,58 +347,24 @@ def build_project_ndg(
         for node_id, (_, row) in enumerate(mapped_rows.iterrows())
     ]
 
-    collector = DependencyCollector(node_names=node_names)
-    parse_fallbacks: list[dict[str, str]] = []
-    parse_failures: list[dict[str, str]] = []
-    strict_parses = 0
-    trees: dict[str, Node] = {}
-
+    if source_root is None:
+        raise ValueError(f"Missing source root for {dataset_name}")
+    print(f"NDG: {dataset_name} ({len(mapped_names)} classes)", flush=True)
+    analysis = analyze_sources(source_root, dataset_name, mapped_names, dependencies=True)
+    hashes = {f["path"]: f["source_sha256"] for f in analysis["files"]}
+    analyzed_names = {g["name"] for g in analysis["graphs"]}
     for _, row in mapped_rows.iterrows():
-        name = str(row["name"])
-        source_path = Path(str(row["source_path"]))
-        try:
-            tree, parser_mode, strict_error = parse_java_source(source_path)
-            if parser_mode == "javalang":
-                strict_parses += 1
-            else:
-                parse_fallbacks.append(
-                    {
-                        "dataset_name": dataset_name,
-                        "name": name,
-                        "source_path": str(source_path),
-                        "strict_error": str(strict_error),
-                    }
-                )
-            trees[name] = tree
-        except Exception as error:  # noqa: BLE001
-            parse_failures.append(
-                {
-                    "dataset_name": dataset_name,
-                    "name": name,
-                    "source_path": str(source_path),
-                    "error": str(error),
-                }
-            )
-
-    project_types = ProjectTypes(trees, lambda tree, known: build_type_resolver(tree, known, simple_to_types))
-    collector.type_files = {name: info.file for name, info in project_types.types.items()}
-    for name, tree in trees.items():
-        resolver = build_type_resolver(tree, set(project_types.types), simple_to_types)
-        extract_file_dependencies(name, tree, resolver, collector, project_types)
-
+        if row["name"] not in analyzed_names or hashes.get(str(row.source_path)) != row.source_sha256:
+            raise ValueError(f"Stale or incomplete source mapping for {row['name']}; rerun preprocessing")
     edges = []
-    for source_name, target_name, edge_type_name in sorted(collector.relations):
-        edges.append(
-            {
-                "source": node_name_to_id[source_name],
-                "target": node_name_to_id[target_name],
-                "source_name": source_name,
-                "target_name": target_name,
-                "edge_type": edge_type_name,
-                "edge_type_id": EDGE_TYPE_TO_ID[edge_type_name],
-            }
-        )
-
+    for relation in analysis["edges"]:
+        source_name, target_name = relation["source_name"], relation["target_name"]
+        edge_type_name = relation["edge_type"]
+        edges.append({"source": node_name_to_id[source_name], "target": node_name_to_id[target_name],
+                      "source_name": source_name, "target_name": target_name,
+                      "edge_type": edge_type_name, "edge_type_id": EDGE_TYPE_TO_ID[edge_type_name]})
+    strict_parses = len(mapped_names)
+    parse_fallbacks, parse_failures = [], []
     if edges:
         edge_index = np.array([[edge["source"] for edge in edges], [edge["target"] for edge in edges]], dtype=np.int64)
         edge_type = np.array([edge["edge_type_id"] for edge in edges], dtype=np.int64)
@@ -429,9 +376,12 @@ def build_project_ndg(
     graph = {
         "graph_id": dataset_name,
         "dataset_name": dataset_name,
-        "graph_type": "file_level_network_dependency_graph",
-        "resolution": "lexical_scope",
-        "unresolved_dependencies": collector.unresolved,
+        "graph_type": "class_level_network_dependency_graph",
+        "prediction_unit": "PROMISE_class",
+        "resolution": "javaparser_symbol_solver",
+        "unresolved_dependencies": analysis["unresolved_dependencies"],
+        "resolution_counts": analysis["resolution_counts"],
+        "source_analysis_file": analysis["analysis_file"],
         "prediction_granularity": "node",
         "source_root": str(source_root) if source_root else None,
         "directed": True,
@@ -455,7 +405,9 @@ def build_project_ndg(
         "defective_nodes": int(y.sum()),
         "non_defective_nodes": int((y == 0).sum()),
         "strict_parses": int(strict_parses),
-        "unresolved_dependencies": len(collector.unresolved),
+        "resolution_counts": analysis["resolution_counts"],
+        "jar_problems": analysis["jar_problems"],
+        "unresolved_dependencies": len(analysis["unresolved_dependencies"]),
         "fallback_parses": int(len(parse_fallbacks)),
         "parse_failures": int(len(parse_failures)),
         "validation_issues": int(len(validation_issues)),
@@ -492,7 +444,7 @@ def write_project_outputs(
         "node_feature_dim": int(graph["node_feature_dim"]),
         "edge_type_vocab_size": int(graph["edge_type_vocab_size"]),
         "graph_json": str(graph_path),
-        "resolution": "lexical_scope",
+        "resolution": "javaparser_symbol_solver",
         "x_npy": str(x_path),
         "y_npy": str(y_path),
         "edge_index_npy": str(edge_index_path),
@@ -561,7 +513,7 @@ def main() -> None:
 
     summary = {
         "input_csv": str(input_csv),
-        "resolution": "lexical_scope",
+        "resolution": "javaparser_symbol_solver",
         "elapsed_seconds": time.perf_counter() - started,
         "preprocess_summary": str(summary_path),
         "output_dir": str(output_dir),

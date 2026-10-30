@@ -1,106 +1,37 @@
-# 03 — AST Extraction
+# AST extraction
 
-**Implementation:** `scripts/extract_promise_ast.py`
-
-## Purpose
-
-This stage converts each mapped Java source file into one AST graph.
-It retains parser nodes and parent attribute roles, operators, literal categories,
-and sibling order using compact features and small vocabularies.
-
-## Prerequisite
-
-Run preprocessing first. The default input is:
-
-```text
-outputs/promise/promise_preprocessed_log1p.csv
-```
-
-Only rows with a mapped `source_path` are processed.
-
-## Graph Contract
-
-Each graph represents one Java file.
-
-Node data:
-
-- `node_type_id`: categorical ID from `node_type_vocab.json`.
-- `x[:, 0]`: AST depth.
-- `x[:, 1]`: node out-degree.
-- `x[:, 2]`: whether the node has an identifier.
-- `x[:, 3:6]`: categorical operator, literal, and incoming child-role IDs.
-- `x[:, 6:8]`: log and relative sibling positions within the parent attribute.
-- `x[:, 8:20]`: prefix/postfix unary-operator log counts.
-
-Edges are directed parent-to-child AST relations. `edge_index` has shape
-`[2, num_edges]`.
-
-Node types are embedded by the model rather than stored as manually assigned
-semantic vectors. At model load time, depth is divided by the graph maximum and
-out-degree receives `log1p`; `has_identifier` remains binary.
-
-## Extraction Process
-
-1. Load and validate mapped rows.
-2. Parse each source file using `javalang`.
-3. Retain parser nodes and explicit initializer blocks.
-4. Build parent-child edges and structural node features.
-5. Validate node and edge dimensions.
-6. Save a readable JSON graph and NumPy tensors.
-7. Record one index row per file.
-
-If normal parsing fails, the extractor builds a coarse fallback syntax tree and
-sets `parser_mode=fallback`. This preserves file alignment, but the final model
-masks fallback ASTs by default because they are not equivalent to parsed ASTs.
-
-## Run
+**Implementation:** `scripts/extract_promise_ast.py`,
+`scripts/JavaSourceAnalyzer.java`, `scripts/java_source.py`.
 
 ```bash
-python scripts/extract_promise_ast.py
+.venv/bin/python scripts/extract_promise_ast.py
 ```
 
-Useful options:
+JavaParser 3.28.2 parses the original source with the configured Java language
+level. Project compilation and third-party libraries are unnecessary for AST
+construction. Syntax errors and recovery nodes fail extraction; there is no
+regex-generated replacement tree.
 
-```bash
-# Extract only one project
-python scripts/extract_promise_ast.py --dataset-name log4j-1.2
+Each labeled class gets its own declaration subtree, including its member and
+anonymous classes. Unrelated top-level classes in the same file are excluded.
+AST nodes preserve native JavaParser kinds, parent/child roles, child order,
+operators, literal categories and prefix/postfix operations. Comments are
+excluded. Identifier spellings are not model features. Node kinds and syntax
+categories are embedded by the existing AST GIN encoder.
 
-# Use custom locations
-python scripts/extract_promise_ast.py \
-  --input-csv path/to/preprocessed.csv \
-  --output-dir path/to/ast-output
-```
+For legacy source, the analyzer corrects one JavaParser metadata issue:
+`super.field` can acquire an empty type-argument list, which the Java 1.4
+validator mistakes for generics. It clears only that empty metadata before
+validation. Source text and genuine type arguments remain intact; malformed
+source is still rejected.
 
-The default behavior cleans graph and tensor output directories. Use
-`--no-clean` only when intentionally preserving existing files.
+Outputs are graph JSON, NumPy tensors, a vocabulary, `graph_index.csv`, and
+`ast_summary.json` under `outputs/promise/ast/`. Any failed class is reported,
+and the command exits unsuccessfully. Successful preparation requires one
+strict AST per mapped sample.
 
-## Outputs
+The current preparation generated 2,979 ASTs with zero fallbacks or failures.
+These are source graphs; learned embeddings are produced during the baseline
+training run. See the [preparation report](data_preparation.md).
 
-```text
-outputs/promise/ast/graph_index.csv
-outputs/promise/ast/node_type_vocab.json
-outputs/promise/ast/syntax_schema.json
-outputs/promise/ast/ast_summary.json
-outputs/promise/ast/parse_failures.json
-outputs/promise/ast/graphs/<file>.json
-outputs/promise/ast/tensors/<file>_x.npy
-outputs/promise/ast/tensors/<file>_node_type_id.npy
-outputs/promise/ast/tensors/<file>_edge_index.npy
-```
-
-## Expected Result
-
-- One indexed AST graph for every mapped input row.
-- Tensor dimensions agree with `num_nodes`, `num_edges`, and `feature_dim`.
-- Every graph retains its dataset, file identity, source path, and defect label.
-- Fallback graphs and parse failures are explicitly reported.
-
-## Downstream Use
-
-The within-project evaluator trains an AST encoder on each project’s training
-files and selects its checkpoint using that project’s validation files.
-
-The model requires the 20-column schema and matching node vocabulary. It embeds
-categorical IDs separately; they are not scaled as ordinal values. Incomplete
-three-column artifacts must be re-extracted. See
-[representation improvements](../features/representation_improvements.md).
+[JavaParser source and documentation](https://github.com/javaparser/javaparser)

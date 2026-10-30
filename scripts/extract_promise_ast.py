@@ -19,6 +19,7 @@ import javalang
 import numpy as np
 import pandas as pd
 from javalang.ast import Node
+from java_source import analyze_sources
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from thesis_project.features.ast_schema import (
@@ -138,94 +139,6 @@ def extract_filtered_tree(root: Node) -> tuple[list[KeptNode], list[tuple[int, i
     return kept_nodes, edges
 
 
-def extract_fallback_structure(code: str) -> tuple[list[KeptNode], list[tuple[int, int]]]:
-    """Build a coarse AST-like tree when `javalang` cannot parse a file."""
-    nodes: list[KeptNode] = []
-    edges: list[tuple[int, int]] = []
-
-    def add(node_type: str, depth: int, parent_id: int | None, hint: str = "") -> int:
-        node_id = len(nodes)
-        nodes.append(
-            KeptNode(
-                node_id=node_id,
-                node_type=node_type,
-                depth=depth,
-                sibling_index=0,
-                parent_id=parent_id,
-                text_hint=hint,
-            )
-        )
-        if parent_id is not None:
-            edges.append((parent_id, node_id))
-        return node_id
-
-    root = add("CompilationUnit", depth=0, parent_id=None)
-    class_stack: list[tuple[int, int]] = [(root, 0)]
-    current_method: int | None = None
-    brace_depth = 0
-
-    for raw_line in code.splitlines():
-        line = raw_line.strip()
-        if not line:
-            brace_depth += raw_line.count("{") - raw_line.count("}")
-            continue
-
-        parent = class_stack[-1][0] if class_stack else root
-        depth = len(class_stack)
-
-        class_match = re.search(r"\b(class|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)", line)
-        if class_match:
-            kind = class_match.group(1)
-            node_type = {
-                "class": "ClassDeclaration",
-                "interface": "InterfaceDeclaration",
-                "enum": "EnumDeclaration",
-            }[kind]
-            class_node = add(node_type, depth=depth, parent_id=parent, hint=class_match.group(2))
-            class_stack.append((class_node, brace_depth + raw_line.count("{")))
-            current_method = None
-
-        method_like = re.search(
-            r"\b([A-Za-z_][A-Za-z0-9_<>,\[\]\s]*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{?",
-            line,
-        )
-        control_starters = ("if", "for", "while", "catch", "switch")
-        if method_like and not any(line.startswith(starter) for starter in control_starters):
-            current_method = add("MethodDeclaration", depth=depth + 1, parent_id=parent, hint=method_like.group(2))
-
-        stmt_parent = current_method if current_method is not None else parent
-        stmt_depth = depth + (2 if current_method is not None else 1)
-
-        for keyword, node_type in (
-            ("if", "IfStatement"),
-            ("for", "ForStatement"),
-            ("while", "WhileStatement"),
-            ("switch", "SwitchStatement"),
-            ("try", "TryStatement"),
-            ("catch", "CatchClause"),
-            ("return", "ReturnStatement"),
-            ("throw", "ThrowStatement"),
-            ("break", "BreakStatement"),
-            ("continue", "ContinueStatement"),
-        ):
-            if re.search(rf"\b{keyword}\b", line):
-                add(node_type, depth=stmt_depth, parent_id=stmt_parent, hint=keyword)
-
-        if "(" in line and ")" in line and ";" in line:
-            call = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", line)
-            if call:
-                add("MethodInvocation", depth=stmt_depth, parent_id=stmt_parent, hint=call.group(1))
-        if "=" in line and not line.startswith("import "):
-            add("Assignment", depth=stmt_depth, parent_id=stmt_parent, hint="=")
-
-        brace_depth += raw_line.count("{") - raw_line.count("}")
-        while len(class_stack) > 1 and brace_depth < class_stack[-1][1]:
-            class_stack.pop()
-            current_method = None
-
-    return nodes, edges
-
-
 def build_feature_matrix(
     nodes: Sequence[KeptNode],
     edges: Sequence[tuple[int, int]],
@@ -272,7 +185,7 @@ def prepare_output_dirs(output_dir: Path, clean: bool) -> tuple[Path, Path]:
 
 def load_mapped_rows(input_csv: Path, dataset_filter: str | None) -> pd.DataFrame:
     df = pd.read_csv(input_csv)
-    required = {"dataset_name", "name", "source_path", "match_strategy"}
+    required = {"dataset_name", "name", "source_path", "match_strategy", "source_sha256"}
     missing = sorted(required - set(df.columns))
     if missing:
         raise ValueError(f"Missing required AST input columns: {missing}")
@@ -284,31 +197,24 @@ def load_mapped_rows(input_csv: Path, dataset_filter: str | None) -> pd.DataFram
     return mapped.reset_index(drop=True)
 
 
-def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, str] | None]:
+def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path, records: list[dict]) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, str] | None]:
     dataset_name = str(row["dataset_name"])
     class_name = str(row["name"])
     source_path = Path(str(row["source_path"]))
     gid = graph_id(dataset_name, class_name)
 
-    try:
-        code = source_path.read_text(encoding="utf-8", errors="ignore")
-    except Exception as exc:  # noqa: BLE001
-        return {}, None, {"dataset_name": dataset_name, "name": class_name, "source_path": str(source_path), "error": str(exc)}
-
-    parser_mode = "javalang"
-    fallback_record: dict[str, Any] | None = None
-    try:
-        tree = javalang.parse.parse(code)
-        nodes, edges = extract_filtered_tree(tree)
-    except Exception as strict_exc:  # noqa: BLE001
-        parser_mode = "fallback"
-        nodes, edges = extract_fallback_structure(code)
-        fallback_record = {
-            "dataset_name": dataset_name,
-            "name": class_name,
-            "source_path": str(source_path),
-            "strict_parser_error": str(strict_exc),
-        }
+    parser_mode = "javaparser"
+    fallback_record = None
+    nodes = [KeptNode(
+        node_id=int(n["node_id"]), node_type=n["node_type"], depth=int(n["depth"]),
+        sibling_index=int(n["sibling_index"]), parent_id=n.get("parent_id"),
+        text_hint=n["text_hint"], role=n["role"], sibling_count=int(n["sibling_count"]),
+        operator=n["operator"], literal=literal_category(n["literal_value"]) if n["literal_value"] else "NONE",
+        prefix=tuple(n["prefix"]), postfix=tuple(n["postfix"]),
+    ) for n in records]
+    edges = [(n.parent_id, n.node_id) for n in nodes if n.parent_id is not None]
+    if not nodes:
+        return {}, None, {"dataset_name": dataset_name, "name": class_name, "error": "empty_ast"}
 
     try:
         x, node_type_ids = build_feature_matrix(nodes, edges)
@@ -329,6 +235,8 @@ def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path) -> tuple[di
             "num_edges": len(edges),
             "feature_dim": int(x.shape[1]),
             "parser_mode": parser_mode,
+            "prediction_unit": "PROMISE_class",
+            "source_sha256": str(row["source_sha256"]),
             "nodes": [
                 {
                     "id": node.node_id,
@@ -363,6 +271,7 @@ def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path) -> tuple[di
             "num_edges": len(edges),
             "feature_dim": int(x.shape[1]),
             "parser_mode": parser_mode,
+            "source_sha256": str(row["source_sha256"]),
             "graph_json": str(graph_path),
             "x_npy": str(x_path),
             "node_type_id_npy": str(node_type_path),
@@ -377,6 +286,7 @@ def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path) -> tuple[di
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Extract AST graphs for PROMISE Java SDP datasets.")
     parser.add_argument("--input-csv", type=Path, default=Path("outputs/promise/promise_preprocessed_log1p.csv"))
+    parser.add_argument("--preprocess-summary", type=Path, default=Path("outputs/promise/promise_preprocess_summary.json"))
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/promise/ast"))
     parser.add_argument("--dataset-name", help="Optional dataset filter, e.g. ant-1.6")
     parser.add_argument("--no-clean", action="store_true", help="Do not clear existing graph/tensor files before extraction.")
@@ -408,16 +318,25 @@ def main() -> None:
     parse_fallbacks: list[dict[str, str]] = []
     type_counter: Counter[str] = Counter()
 
-    for _, row in mapped.iterrows():
-        index_row, fallback_record, failure_record = extract_one(row, graphs_dir, tensors_dir)
-        if fallback_record is not None:
-            parse_fallbacks.append(fallback_record)
-        if failure_record is not None:
-            parse_failures.append(failure_record)
-            continue
-        graph_rows.append(index_row)
-        graph = json.loads(Path(index_row["graph_json"]).read_text(encoding="utf-8"))
-        type_counter.update(node["type"] for node in graph["nodes"])
+    summary_path = (repo_root / args.preprocess_summary).resolve()
+    roots = {p["dataset_name"]: Path(p["source_root"]) for p in json.loads(summary_path.read_text())["project_summaries"]}
+    for dataset, group in mapped.groupby("dataset_name", sort=True):
+        print(f"AST: {dataset} ({len(group)} classes)", flush=True)
+        analysis = analyze_sources(roots[dataset], dataset, group.name.astype(str).tolist())
+        by_name = {g["name"]: g["nodes"] for g in analysis["graphs"]}
+        hashes = {f["path"]: f["source_sha256"] for f in analysis["files"]}
+        for _, row in group.iterrows():
+            if hashes.get(str(row.source_path)) != row.source_sha256:
+                raise ValueError(f"Source changed after preprocessing: {row.source_path}")
+            if row["name"] not in by_name:
+                parse_failures.append({"dataset_name": dataset, "name": row["name"], "error": "strict_parse_or_mapping_failure"})
+                continue
+            index_row, _, failure_record = extract_one(row, graphs_dir, tensors_dir, by_name[row["name"]])
+            if failure_record is not None:
+                parse_failures.append(failure_record)
+                continue
+            graph_rows.append(index_row)
+            type_counter.update(n["node_type"] for n in by_name[row["name"]])
 
     graph_index = pd.DataFrame(graph_rows)
     if not graph_index.empty:
@@ -477,6 +396,8 @@ def main() -> None:
     )
     print(f"index={graph_index_path}")
     print(f"summary={output_dir / 'ast_summary.json'}")
+    if parse_failures:
+        raise SystemExit("AST extraction incomplete. See parse_failures.json; no substitute graphs were generated.")
 
 
 if __name__ == "__main__":

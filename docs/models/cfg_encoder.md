@@ -1,13 +1,17 @@
-# 10 — CFG Encoder
+# CFG encoder
 
 **Implementation:** `src/thesis_project/models/cfg_encoder.py`
 
 ## Responsibility
 
-The CFG encoder converts a variable-size file-level CFG into one fixed-size file
+The CFG encoder converts a variable-size class-level CFG into one fixed-size class
 embedding. Unlike the AST model, control-flow semantics are carried heavily by
 typed edges, so the encoder passes learned relation embeddings directly into
 graph attention.
+
+The current preparation supplies 2,765 real class CFGs. The other 214 classes
+have no executable bytecode and keep a masked CFG view. See the
+[preparation report](../pipeline/data_preparation.md).
 
 ## Input Contract
 
@@ -52,7 +56,7 @@ stack processes the exception-aware directed CFG.
 4. Embed CFG edge types.
 5. Apply the residual edge-aware GATv2 stack.
 6. Aggregate nodes with graph-level attention pooling.
-7. Project to the configured file embedding dimension.
+7. Project to the configured class embedding dimension.
 
 ## Main Classes
 
@@ -70,18 +74,17 @@ and layer-level edge attention for diagnostics.
 
 Adds a binary classifier head for supervised CFG embedding training.
 
-## Placeholder Policy
+## Missing CFG views
 
-An `ENTRY -> EXIT` placeholder does not contain useful behavior. Placeholder
-graphs are excluded from standalone CFG training. In final NDG evaluation, the
-file remains an NDG node but the CFG view mask is false and its zero-filled CFG
-vector cannot influence multi-view fusion.
+Preparation generates real CFGs only. A class with no concrete bytecode methods
+has no CFG graph; its availability mask is false and its zero-filled embedding
+cannot influence fusion. Classes with extraction errors make preparation fail.
+The loader also rejects historical placeholder graphs as training inputs.
 
 ## Outputs
 
-For `B` real file CFGs and output dimension `D`, the encoder returns `[B, D]`.
-The result is a file embedding, not a method embedding and not a project graph
-embedding.
+For `B` real class CFGs and output dimension `D`, the encoder returns `[B, D]`.
+Each graph produces one class embedding.
 
 ## Consumers
 

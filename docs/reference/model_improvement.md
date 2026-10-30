@@ -1,17 +1,24 @@
 # Improving the four-view baseline
 
-The [reference run](../../README.md#current-reference-baseline) is the four-view
-model at seed 43. Its primary result is the equal-project macro mean, supported
-by the per-project results in `project_metrics.csv`. The majority-class scores
-in its summary are only a simple sanity check.
+The [current baseline](../training/baseline_results.md) uses the six prepared
+projects, seed 43 and no clustering or optional NDG structural features.
+**All six projects completed:** macro F1 0.6965, MCC 0.4611 and PR AUC 0.7961.
+This single-seed result is the reference for the next matched experiment.
 
-Change one modeling choice at a time and save each candidate in a new output
-directory. Compare on the same 12 projects, source-file splits, extracted
-inputs, and seed. Use the saved `split.csv` files and `run_manifest.json` to
-check the match. Report macro F1, MCC, balanced accuracy, ROC AUC, and PR AUC,
-as well as per-project changes. Forrest's six-file test set can move the macro
-mean substantially, so inspect that project separately.
+Change one modeling choice at a time and save each run in a fresh output
+directory. Compare the same six projects, retained class identities, source-file
+groups, graph inputs and seed. Check `split.csv` and `run_manifest.json`.
+Regenerating graphs, changing preprocessing or adding projects establishes a
+new experimental setting and requires a matching baseline.
 
-Training-only scaling and validation-only checkpoint/threshold selection must
-remain in place. Test labels must not influence model selection. Once a change
-looks useful on the matched run, evaluate it over additional matched seeds.
+Report equal-project macro F1, MCC, balanced accuracy, ROC AUC and PR AUC,
+plus per-project changes. Precision and recall help explain tradeoffs.
+`majority_class_macro_project_metrics` is only a dummy predictor; the neural
+model's scores are in `model_macro_project_metrics`. Use macro project scores
+without pooled headline metrics.
+
+Fit preprocessing on training classes only. Use validation labels for
+checkpoint and threshold selection; keep test labels out of model selection.
+Evaluate promising changes over additional matched seeds before claiming a
+reliable gain. The earlier twelve-project results are documented as
+[history](../archive/four_view_baseline_12_projects.md).

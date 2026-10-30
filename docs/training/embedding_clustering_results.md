@@ -1,7 +1,9 @@
 # 24 — Embedding Clustering Results
 
-**Historical experiment.** The clustering training option has been removed
-from the active pipeline. Saved results are retained for comparison.
+**Historical experiment on the earlier twelve-project collection.** The
+clustering training option has been removed. The
+[current six-project baseline](baseline_results.md) has completed; the
+results below describe the earlier experimental setting.
 
 ## Method
 
@@ -29,8 +31,8 @@ The comparison uses the same extracted inputs, source code, train/validation/tes
 splits, and 1,054 held-out files from 12 projects. Neither run used optional NDG
 structural features. Results are from:
 
-- `outputs/promise/within_project/baseline_embedding_comparison_seed43/`
-- `outputs/promise/within_project/embedding_cluster_loss_seed43/`
+- `outputs_old_1/promise/within_project/baseline_embedding_comparison_seed43/`
+- `outputs_old_1/promise/within_project/embedding_cluster_loss_seed43/`
 
 | Equal-project mean | Baseline | Embedding clustering | Change |
 | --- | ---: | ---: | ---: |

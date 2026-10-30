@@ -1,0 +1,38 @@
+{
+  "ant-1.7": {
+    "language_level": "JAVA_1_4",
+    "source_version": "1.7.0",
+    "language_overrides": [
+      {
+        "glob": "src/etc/testcases/taskdefs/apt/*.java",
+        "language_level": "JAVA_5"
+      }
+    ]
+  },
+  "jedit-4.1": {
+    "language_level": "JAVA_1_4",
+    "source_version": "4.1"
+  },
+  "lucene-2.4": {
+    "language_level": "JAVA_1_4",
+    "source_version": "2.4.0",
+    "language_overrides": [
+      {
+        "glob": "contrib/instantiated/**/*.java",
+        "language_level": "JAVA_5"
+      }
+    ]
+  },
+  "poi-3.0": {
+    "language_level": "JAVA_1_4",
+    "source_version": "3.0-FINAL"
+  },
+  "synapse-1.2": {
+    "language_level": "JAVA_5",
+    "source_version": "1.2"
+  },
+  "xalan-2.6": {
+    "language_level": "JAVA_1_4",
+    "source_version": "2.6.0"
+  }
+}

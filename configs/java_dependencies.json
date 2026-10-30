@@ -1,0 +1,67 @@
+{
+  "ant-1.7": {
+    "basis": "ant-1.7/lib/libraries.properties",
+    "jars": [
+      {
+        "artifact": "antlr/antlr/2.7.2/antlr-2.7.2.jar",
+        "sha256": "2a53206963dfa78e33746b6f8367f7d9970fa36865a825d7bfbce1784dc0f4d4"
+      },
+      {
+        "artifact": "bcel/bcel/5.1/bcel-5.1.jar",
+        "sha256": "723c61955cdc666388f57d2389262b495b97e2ce4f73bf1a2db3d42a7477dd83"
+      },
+      {
+        "artifact": "bsf/bsf/2.4.0/bsf-2.4.0.jar",
+        "sha256": "f873773deb91c1a1c12150f6cdb13b8a2e1b496a75ac903c4bbfa103b363a7c7"
+      },
+      {
+        "artifact": "commons-net/commons-net/1.4.0/commons-net-1.4.0.jar",
+        "sha256": "61fc639d7c60d80f523c76867b4d83ebb54a4740e8ca1d9c61216668ceb25988"
+      },
+      {
+        "artifact": "commons-logging/commons-logging/1.0.4/commons-logging-1.0.4.jar",
+        "sha256": "e94af49749384c11f5aa50e8d0f5fe679be771295b52030338d32843c980351e"
+      },
+      {
+        "artifact": "jdepend/jdepend/2.7/jdepend-2.7.jar",
+        "sha256": "f581ac1a6feab122347e3f06a7f85533cd7297113497a3c992b06a3bc99e4e82"
+      },
+      {
+        "artifact": "junit/junit/3.8.2/junit-3.8.2.jar",
+        "sha256": "ecdcc08183708ea3f7b0ddc96f19678a0db8af1fb397791d484aed63200558b0"
+      },
+      {
+        "artifact": "com/jcraft/jsch/0.1.29/jsch-0.1.29.jar",
+        "sha256": "6997a4f5d6013dfc1af883a571fb9dc9774620e52fd2fa6a29dfbf118f969e4b"
+      },
+      {
+        "artifact": "log4j/log4j/1.2.13/log4j-1.2.13.jar",
+        "sha256": "c8ed615889a62d7957c4ea44b0d1d290b9f308c88edabac325526957259d7f14"
+      },
+      {
+        "artifact": "oro/oro/2.0.8/oro-2.0.8.jar",
+        "sha256": "e00ccdad5df7eb43fdee44232ef64602bf63807c2d133a7be83ba09fd49af26e"
+      },
+      {
+        "artifact": "regexp/regexp/1.3/regexp-1.3.jar",
+        "sha256": "27998732ecd5745924644f891f41adaf73736fe259a0a20843979452574f0385"
+      },
+      {
+        "artifact": "rhino/js/1.6R3/js-1.6R3.jar",
+        "sha256": "cd41b9a702d34132a114a9b606d2732f43dee8553e875cdb5ae0d57a93a126c3"
+      },
+      {
+        "artifact": "jython/jython/2.1/jython-2.1.jar",
+        "sha256": "31b5325b1d478a6b0221d4b848baac2401cb3934a6732a4b94d5fdd44f8f6cde"
+      },
+      {
+        "artifact": "xerces/xercesImpl/2.8.1/xercesImpl-2.8.1.jar",
+        "sha256": "f95f3ad141bdff5a64962f6c26b4f18ecf0975cd3a68802712284b9e6db37e1b"
+      },
+      {
+        "artifact": "xalan/xalan/2.7.0/xalan-2.7.0.jar",
+        "sha256": "bf1f065efd6e3d5cb964db4130815752015873338999d23dcafc2dbc89fc7d9b"
+      }
+    ]
+  }
+}

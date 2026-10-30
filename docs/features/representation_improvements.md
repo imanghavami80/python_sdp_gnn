@@ -1,3 +1,8 @@
+> **Historical implementation report.** Counts, parser behavior and archive paths
+> below describe the earlier collection. Current JavaParser/Soot preparation and
+> results are in the [six-project preparation report](../pipeline/data_preparation.md).
+> The [new baseline](../training/baseline_results.md) has completed on all six projects.
+
 # 22 — AST and NDG Representation Improvements
 
 

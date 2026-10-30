@@ -40,5 +40,6 @@ def fingerprint_inputs(paths, selected, resolve):
 
 def fingerprint_source(root):
     files = list((root/'scripts').glob('*.py')) + list((root/'src').rglob('*.py'))
+    files += list((root/'scripts').glob('*.java')) + list((root/'configs').glob('*.json'))
     files += [root/'requirements.txt', root/'pyproject.toml']
     return {str(p.relative_to(root)): sha256(p) for p in sorted(files)}
