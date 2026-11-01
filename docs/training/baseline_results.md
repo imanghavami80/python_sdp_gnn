@@ -93,3 +93,13 @@ graph artifacts, project set and splits. The
 is historical context; its macro score cannot serve as a matched comparison.
 A seed-43 result is an initial baseline; matched additional seeds are needed
 for stronger claims.
+
+## Additional baseline seeds
+
+Baseline runs on seeds 17, 29, 71 and 101 are now complete alongside seed 43.
+The mean of their equal-project macro F1 values is **0.67794**, with sample SD
+**0.02553**; mean MCC is **0.43542**. The seed-43 numbers in this record remain
+that individual run's results. See the
+[matched five-seed comparison](../../MY_FOLDER/cluster_fusion_multiseed_results.md)
+for per-seed values and the cluster-fusion experiment, which did not improve
+mean F1/MCC.

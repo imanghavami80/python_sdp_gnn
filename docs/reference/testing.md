@@ -11,6 +11,15 @@ Four-view tests verify directed dependency signatures, metrics/NDG separation,
 missing-view masks, training-only scaling, saved view embeddings, macro
 aggregation, and checkpoint replay.
 
+`tests/test_cluster_fusion.py` checks normalization, missing-view masks,
+training-only centroid fitting/updates, source-file weights, first-step expert
+gradients, shared initialization/RNG, uniform controls, test-label masking and
+checkpoint replay. Its integration tests mock training and use synthetic graphs.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_cluster_fusion.py
+```
+
 For a real-data eligibility check without training:
 
 ```bash

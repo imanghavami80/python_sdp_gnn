@@ -43,6 +43,13 @@ fresh directory. Optional handcrafted NDG features can be tested separately
 with `--ndg-structural-features` after running
 `scripts/extract_ndg_structural_features.py`.
 
+The [cluster-fusion experiment](../features/cluster_fusion.md) uses
+`--fusion cluster`, with `--fusion-routing uniform` as a matched control and
+`--fusion gated` as the default baseline. It uses existing dependencies.
+Centroids are fitted and updated separately from training rows in each project;
+the same NDG loss trains the attention experts from the first epoch. Preflight
+checks extraction and split support, without training or fitting clusters.
+
 ## Read the results
 
 - `within_project_summary.json` contains **macro averages** under
@@ -58,6 +65,10 @@ with `--ndg-structural-features` after running
 - Project folders also hold splits, AST/CFG/NDG checkpoints, validation
   histories, and the exact preprocessing parameters needed to replay a model.
 - `run_manifest.json` records arguments, environment, seeds, and input hashes.
+- Cluster fusion also saves `fusion_summary.json`, `fusion_assignments.csv`,
+  `fusion_profiles.csv` and `fusion_routing.npz`, covering cluster support,
+  soft membership, entropy and per-expert view weights. Checkpoints retain the
+  selected centroids and experts for replay without refitting clusters.
 
 The `majority_class_macro_project_metrics` section is a simple predictor that
 always chooses each project's training-majority label. It is not an earlier

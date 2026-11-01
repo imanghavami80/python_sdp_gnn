@@ -79,3 +79,26 @@ Their project set and graph inputs differ from this collection. Establish the
 matching baseline for any changed inputs; compare methods on matching seeds.
 
 See the [documentation map](docs/README.md) for the complete flow.
+
+## Cluster-routed fusion experiment
+
+The implemented experiment uses [online cluster-routed fusion](docs/features/cluster_fusion.md).
+Soft membership in per-project training clusters mixes three compact attention
+experts, each learning how to combine NDG, Metrics, AST and CFG. No dataset
+columns are added. On the previous collection, the [five-seed analysis](MY_FOLDER/cluster_fusion_multiseed_results.md)
+does not confirm the initial seed-43 gain: mean macro F1 is 0.6721 for cluster
+fusion versus 0.6779 for baseline, and MCC is 0.4330 versus 0.4354.
+The original baseline remains the reference. Uniform routing was tested only
+on seed 43.
+
+```bash
+.venv/bin/python scripts/evaluate_ndg_within_project.py \
+  --fusion cluster --fusion-clusters 3 --no-ndg-structural-features \
+  --require-all-projects --device cpu --seed 43 \
+  --output-dir outputs/promise/within_project/repaired_six_project_cluster_fusion_seed43
+```
+
+Use `--fusion-routing uniform` with `--fusion cluster` in a separate directory
+for the control. The default `--fusion gated` runs the baseline. Community
+context and diagnostic code have been removed; historical reports remain in
+`MY_FOLDER`. No additional packages or graph preprocessing are required.

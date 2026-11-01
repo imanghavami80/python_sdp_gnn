@@ -108,6 +108,10 @@ def train_masked(model, graph, train_indices, validation_indices, args):
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     best_state, best_loss, best_epoch, stale = None, float('inf'), 0, 0
     inputs = model_inputs(graph)
+    router = model.encoder.late_fusion.cluster_router
+    routing_weights = None
+    if router is not None:
+        routing_weights = initialize_fusion(model, graph, train, args.seed)
     history = []
     for epoch in range(1, args.epochs+1):
         model.train()
@@ -119,10 +123,21 @@ def train_masked(model, graph, train_indices, validation_indices, args):
         optimizer.step()
         model.eval()
         with torch.no_grad():
+            if router is not None:
+                views = model.encoder(**inputs, return_fusion_inputs=True)
+                router.update_centroids(views[train], graph.view_mask[train], routing_weights)
             val_loss = float(criterion(model(**inputs)[val], graph.y[val]))
         if not np.isfinite(val_loss):
             raise ValueError('Non-finite validation loss')
-        history.append(dict(epoch=epoch, train_loss=float(loss.detach()), validation_loss=val_loss))
+        row = dict(epoch=epoch, train_loss=float(loss.detach()), validation_loss=val_loss)
+        if router is not None:
+            with torch.no_grad():
+                q = router.memberships(router.normalized(views[train], graph.view_mask[train]), graph.view_mask[train])
+                mass = (q * routing_weights[:, None]).sum(0) / routing_weights.sum()
+                row.update(routing_entropy=float(-(q * q.clamp_min(1e-8).log()).sum(1).mean()),
+                           active_hard_clusters=int(q.argmax(1).unique().numel()))
+                row.update({f'cluster_{i}_soft_mass': float(value) for i, value in enumerate(mass)})
+        history.append(row)
         print(f'ndg_epoch={epoch:03d} train_loss={float(loss.detach()):.4f} val_loss={val_loss:.4f}', flush=True)
         if val_loss < best_loss-args.min_delta:
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -139,3 +154,25 @@ def train_masked(model, graph, train_indices, validation_indices, args):
         probabilities = torch.sigmoid(model(**inputs)[val]).cpu().numpy()
     threshold = select_f1_threshold(graph.y[val].cpu().numpy(), probabilities)
     return best_epoch, threshold, history
+
+
+def initialize_fusion(model, graph, train_indices, seed):
+    """Fit only on training embeddings; source files have equal total weight.
+
+    Held-out graph features remain visible through the base transductive GNN,
+    but no validation/test row is a direct centroid fitting observation.
+    """
+    router = model.encoder.late_fusion.cluster_router
+    train = torch.as_tensor(train_indices, dtype=torch.long, device=graph.y.device)
+    if router is None:
+        raise ValueError('Cluster fusion is not enabled')
+    if not len(train) or train.unique().numel() != len(train):
+        raise ValueError('Unique nonempty training indices required')
+    paths = [str(Path(graph.source_paths[int(i)]).resolve()) for i in train.cpu()]
+    _, inverse, counts = np.unique(paths, return_inverse=True, return_counts=True)
+    weights = torch.as_tensor(1 / counts[inverse], device=graph.y.device, dtype=graph.metrics_x.dtype)
+    model.eval()
+    with torch.no_grad():
+        views = model.encoder(**model_inputs(graph), return_fusion_inputs=True)
+        router.fit_metadata = router.initialize(views[train], graph.view_mask[train], weights, seed)
+    return weights

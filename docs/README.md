@@ -28,6 +28,9 @@ Implementation details:
   [improvement protocol](reference/model_improvement.md).
 - Optional experiment after the baseline:
   [NDG structural descriptors](features/ndg_structural_features.md).
+- Current clustering experiment:
+  [Online cluster-routed fusion, research basis and run commands](features/cluster_fusion.md).
+- [Six-project NDG community diagnostic and findings](../MY_FOLDER/ndg_community_diagnostic_six_projects.md).
 
 Historical records describe earlier datasets and implementations:
 

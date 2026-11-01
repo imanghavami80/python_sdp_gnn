@@ -17,3 +17,11 @@ Current JavaParser NDGs require a successful preparation audit. Input and
 source hashes are checked before training. The full unlabeled graph can be
 visible, but test labels are hidden; AST/CFG checkpoints are selected on
 validation data and then frozen. Metrics remain a separately learned view.
+
+Optional cluster fusion is initialized before the first NDG step from the
+training classes' four projected embeddings. `initialize_fusion` gives each
+source file equal fitting weight. `train_masked` updates centroid buffers after
+each optimizer step using training rows only; validation then evaluates that
+exact state. The same defect loss trains the attention experts and base model.
+Selected checkpoints save centroids alongside weights. See
+[the experiment guide](../features/cluster_fusion.md).

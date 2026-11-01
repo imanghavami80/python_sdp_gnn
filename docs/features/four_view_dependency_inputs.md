@@ -34,8 +34,8 @@ slots, so the final projection can use both view identity and combinations of
 views. A classifier then predicts the class's defect probability.
 
 This gate assigns view weights separately for each class. It accommodates
-unequal view quality and unavailable source graphs. Its effectiveness will be
-measured in the [first baseline experiment](../training/baseline_results.md).
+unequal view quality and unavailable source graphs. Its observed performance is
+recorded in the [baseline experiment](../training/baseline_results.md).
 Metrics do not enter NDG message passing, so the graph embedding reflects
 dependencies while the metrics view remains independently available.
 
@@ -52,3 +52,8 @@ graph is generated. See the [preparation guide](../pipeline/data_preparation.md)
 All 2,979 retained classes currently have an AST and an NDG node. The 214
 classes with no executable bytecode have a masked CFG slot. Clustering and
 optional structural augmentation are absent from the initial baseline.
+
+The next [cluster-routed fusion experiment](cluster_fusion.md) uses soft
+memberships in per-project training clusters to mix three compact attention
+experts. It changes how the four views are weighted at fusion. Dataset columns
+and NDG initialization follow the baseline. Results are pending.

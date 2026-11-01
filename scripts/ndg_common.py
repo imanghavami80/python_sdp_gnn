@@ -141,6 +141,7 @@ def cfg_args(args: argparse.Namespace) -> SimpleNamespace:
 
 def ndg_args(args: argparse.Namespace) -> SimpleNamespace:
     return SimpleNamespace(
+        seed=args.seed,
         epochs=args.ndg_epochs,
         patience=args.patience,
         min_delta=args.min_delta,

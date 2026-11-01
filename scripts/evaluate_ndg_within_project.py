@@ -69,6 +69,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--heads", type=int, default=4)
     parser.add_argument("--dropout", type=float, default=0.2)
     parser.add_argument("--attention-dropout", type=float, default=0.15)
+    parser.add_argument("--fusion", choices=["gated", "cluster"], default="gated",
+                        help="Ordinary attention or online-cluster-routed fusion experts.")
+    parser.add_argument("--fusion-clusters", type=int, default=3)
+    parser.add_argument("--fusion-temperature", type=float, default=0.2)
+    parser.add_argument("--fusion-momentum", type=float, default=0.8)
+    parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
+                        help="Use soft cluster memberships or a matched uniform-routing control.")
     parser.add_argument(
         "--ndg-structural-features",
         action=argparse.BooleanOptionalAction,
@@ -93,6 +100,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("Epochs, patience and batch sizes must be positive")
     if not 0 < args.validation_fraction < 1 or not 0 < args.test_fraction < 1 or args.validation_fraction + args.test_fraction >= 1:
         parser.error("Validation/test fractions must be positive and sum to less than one")
+    if args.fusion_clusters < 1 or not np.isfinite(args.fusion_temperature) or args.fusion_temperature <= 0:
+        parser.error("Fusion cluster count and temperature must be finite and positive")
+    if not 0 <= args.fusion_momentum < 1:
+        parser.error("Fusion momentum must be in [0, 1)")
+    if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
+                                  or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
+        parser.error("Cluster routing options require --fusion cluster")
     return args
 
 
@@ -107,6 +121,8 @@ def preflight(projects, selected, ast, cfg, args):
         try:
             split = split_files(base.names, base.source_paths, base.y, args.seed,
                                 args.validation_fraction, args.test_fraction)
+            if args.fusion == 'cluster' and len(split['train']) < args.fusion_clusters:
+                raise InsufficientClassSupport('Fewer training classes than fusion clusters')
             if ast is not None and cfg is not None:
                 for view, index in [('ast', ast), ('cfg', cfg)]:
                     _, parts = upstream_indices(index, base, split)
@@ -163,6 +179,8 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                 config, args, device, directory):
     started = time.perf_counter()
     directory.mkdir(parents=True, exist_ok=True)
+    if config.fusion_method != args.fusion:
+        raise ValueError('Model configuration and fusion experiment mode disagree')
     # Check both views before spending time training either encoder.
     ai, ap = upstream_indices(ast_data, base, split)
     ci, cp = upstream_indices(cfg_data, base, split)
@@ -224,6 +242,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                         ndg=aligned_views[:, 0], metrics=aligned_views[:, 1],
                         ast=aligned_views[:, 2], cfg=aligned_views[:, 3],
                         fusion_weights=view_info['view_weights'].cpu().numpy())
+    fusion_result = save_fusion_artifacts(model, graph, base, split, view_info, epoch, directory)
     pd.DataFrame(history).to_csv(directory/'ndg_selection_history.csv', index=False)
     for name, checkpoint, h in [('ast', ast_checkpoint, ah), ('cfg', cfg_checkpoint, ch)]:
         pd.DataFrame(h).to_csv(directory/f'{name}_selection_history.csv', index=False)
@@ -232,6 +251,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                     selected_epochs=epoch, decision_threshold=threshold, preprocessing=preprocessing,
                     ndg_node_input='dependencies', view_count=4,
                     ndg_node_feature_names=args.ndg_node_feature_names,
+                    fusion=fusion_result,
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
                     model_inputs={k: v.detach().cpu() for k,v in model_inputs(graph).items()},
                     refit_after_selection=False), directory/'ndg_encoder.pt')
@@ -239,6 +259,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     majority_scores = binary_metrics(base.y[test], np.full(len(test), majority))
     return dict(project=base.dataset_name, train_nodes=len(split['train']), validation_nodes=len(val), test_nodes=len(test),
                 ndg_node_input='dependencies', view_count=4,
+                fusion=args.fusion,
                 ast_selected_epochs=ast_checkpoint['selected_epochs'], cfg_selected_epochs=cfg_checkpoint['selected_epochs'],
                 ndg_selected_epochs=epoch, decision_threshold=threshold,
                 ast_epochs_run=len(ah), cfg_epochs_run=len(ch), ndg_epochs_run=len(history),
@@ -247,6 +268,55 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                 elapsed_seconds=time.perf_counter()-started,
                 **{f'model_{k}': v for k,v in metrics.items()},
                 **{f'majority_class_{k}': v for k,v in majority_scores.items()}), predictions
+
+
+def save_fusion_artifacts(model, graph, base, split, info, epoch, directory):
+    """Save routing behavior without using defect labels to rank clusters."""
+    router = model.encoder.late_fusion.cluster_router
+    if router is None:
+        return None
+    q = info['cluster_membership'].cpu().numpy()
+    routes = info['fusion_routes'].cpu().numpy()
+    experts = info['expert_view_weights'].cpu().numpy()
+    weights = info['view_weights'].cpu().numpy()
+    views = info['view_embeddings']
+    with torch.no_grad():
+        ordinary_logits = model.encoder.late_fusion.gate(views).squeeze(-1)
+        ordinary_logits = ordinary_logits.masked_fill(~graph.view_mask, torch.finfo(views.dtype).min)
+        ordinary = torch.softmax(ordinary_logits, dim=1).cpu().numpy()
+    roles = np.empty(len(base.names), dtype=object)
+    for role, indices in split.items():
+        roles[indices] = role
+    assignments = pd.DataFrame(dict(name=base.names, source_path=base.source_paths, split=roles,
+                                    cluster=q.argmax(1), routing_confidence=q.max(1),
+                                    routing_entropy=-(q * np.log(np.maximum(q, 1e-8))).sum(1)))
+    for view, column in zip(['ndg', 'metrics', 'ast', 'cfg'], weights.T, strict=True):
+        assignments[f'weight_{view}'] = column
+    assignments.to_csv(directory/'fusion_assignments.csv', index=False)
+    profiles = []
+    for role, indices in split.items():
+        for cluster in range(router.clusters):
+            members = indices[q[indices].argmax(1) == cluster]
+            row = dict(split=role, cluster=cluster, hard_classes=len(members),
+                       mean_soft_membership=float(q[indices, cluster].mean()),
+                       mean_effective_route=float(routes[indices, cluster].mean()))
+            for j, view in enumerate(['ndg', 'metrics', 'ast', 'cfg']):
+                row[f'expert_weight_{view}'] = float(experts[indices, cluster, j].mean())
+                row[f'member_weight_{view}'] = float(weights[members, j].mean()) if len(members) else None
+            profiles.append(row)
+    pd.DataFrame(profiles).to_csv(directory/'fusion_profiles.csv', index=False)
+    np.savez_compressed(directory/'fusion_routing.npz', node_names=np.asarray(base.names),
+                        memberships=q, effective_routes=routes, expert_view_weights=experts,
+                        fusion_weights=weights, view_mask=graph.view_mask.cpu().numpy())
+    train = split['train']
+    summary = dict(router.fit_metadata, routing=router.routing, selected_epoch=epoch,
+                   extra_parameters=sum(p.numel() for p in router.parameters()),
+                   selected_training_hard_counts=np.bincount(q[train].argmax(1), minlength=router.clusters).tolist(),
+                   selected_training_soft_mass=q[train].mean(0).tolist(),
+                   selected_training_mean_entropy=float(-(q[train] * np.log(np.maximum(q[train], 1e-8))).sum(1).mean()),
+                   mean_absolute_attention_change_from_shared_gate=float(np.abs(weights-ordinary).mean()))
+    (directory/'fusion_summary.json').write_text(json.dumps(summary, indent=2))
+    return summary
 
 
 def main():
@@ -284,7 +354,10 @@ def main():
                               num_edge_types=2*len(ndg_vocab), ndg_node_dim=len(args.ndg_node_feature_names),
                               ndg_structural_dim=len(structural_names), hidden_dim=args.hidden_dim,
                               output_dim=args.embedding_dim, num_layers=args.ndg_layers, heads=args.heads,
-                              dropout=args.dropout, attention_dropout=args.attention_dropout)
+                              dropout=args.dropout, attention_dropout=args.attention_dropout,
+                              fusion_method=args.fusion, fusion_clusters=args.fusion_clusters,
+                              fusion_temperature=args.fusion_temperature,
+                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing)
     eligibility, splits = preflight(projects, selected, ast, cfg, args)
     print(eligibility[['project', 'clean_nodes', 'defective_nodes', 'status', 'reason']].to_string(index=False), flush=True)
     paths = [args.ast_index, args.ast_node_vocab, args.cfg_index, args.cfg_node_vocab,
@@ -322,6 +395,7 @@ def main():
         print(f'project={name} status=finished f1={row["model_f1"]:.4f} seconds={row["elapsed_seconds"]:.1f}', flush=True)
     summary = dict(protocol=PROTOCOL, requested_projects=selected, completed_projects=len(rows), skipped_projects=skipped,
                     ndg_node_input='dependencies', view_count=4,
+                    fusion=args.fusion,
                     split_fractions=dict(train=1-args.validation_fraction-args.test_fraction, validation=args.validation_fraction, test=args.test_fraction),
                     transductive=True, test_labels_used_for_training=False, refit_after_selection=False,
                     started_at=started_at, finished_at=datetime.now(timezone.utc).isoformat(),
@@ -338,7 +412,8 @@ def main():
 
 
 def common_scenario(args):
-    return f'four_view_structural_{"on" if args.ndg_structural_features else "off"}'
+    suffix = '' if args.fusion == 'gated' else f'_cluster_fusion_{args.fusion_routing}'
+    return f'four_view_structural_{"on" if args.ndg_structural_features else "off"}{suffix}'
 
 
 if __name__ == '__main__':

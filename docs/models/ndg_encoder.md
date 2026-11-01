@@ -15,11 +15,20 @@ feature importance.
 Optional handcrafted NDG structural descriptors use a gated residual addition
 to the NDG embedding. The default four-view experiment leaves them disabled.
 
+The optional [cluster-routed fusion experiment](../features/cluster_fusion.md)
+uses online training-only spherical clusters to mix compact attention experts.
+Every expert learns input-dependent weights for the four views. It changes
+fusion without adding an NDG context branch. The baseline remains the default
+(`--fusion gated`); `--fusion cluster` selects the new method.
+
 See [the model flow](../features/four_view_dependency_inputs.md) for the
 diagram and [the evaluation guide](../training/evaluate_ndg_within_project.md)
 for training and saved outputs.
 
 The current collection has six project graphs, 2,979 labeled class nodes and
 22,644 directed typed edges. JavaParser Symbol Solver supplies the dependencies;
-all 2,979 classes have an AST and 214 have a masked CFG view. Model performance
-awaits the [first baseline run](../training/baseline_results.md).
+all 2,979 classes have an AST and 214 have a masked CFG view. The
+[baseline run](../training/baseline_results.md) is complete. The
+[five-seed cluster-fusion result](../../MY_FOLDER/cluster_fusion_multiseed_results.md)
+does not confirm the initial seed-43 gain. Mean macro F1 is 0.6721 for cluster
+fusion versus 0.6779 for baseline; the ordinary model remains the reference.

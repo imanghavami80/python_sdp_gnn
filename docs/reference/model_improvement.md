@@ -10,6 +10,17 @@ projects, seed 43 and no clustering or optional NDG structural features.
 **All six projects completed:** macro F1 0.6965, MCC 0.4611 and PR AUC 0.7961.
 This single-seed result is the reference for the next matched experiment.
 
+The completed experiment is [online cluster-routed fusion](../features/cluster_fusion.md).
+It mixes compact view-attention experts using per-project training clusters.
+Compare the baseline, cluster routing, and uniform routing of the same experts.
+Community-context and temporary diagnostic code have been removed; historical
+findings remain in `MY_FOLDER`. The
+[five-seed comparison](../../MY_FOLDER/cluster_fusion_multiseed_results.md)
+does not confirm a reliable gain: mean macro F1 is 0.6721 versus baseline
+0.6779, with a large Synapse loss in seed 29. Uniform was tested only in seed
+43. Retain the baseline. Before changing clustering again, diagnose training-only
+checkpoint and threshold stability for both methods; do not tune to test scores.
+
 Change one modeling choice at a time and save each run in a fresh output
 directory. Compare the same six projects, retained class identities, source-file
 groups, graph inputs and seed. Check `split.csv` and `run_manifest.json`.
