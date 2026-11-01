@@ -38,7 +38,6 @@ class ProjectGraph:
     y: Tensor
     edge_index: Tensor
     edge_type: Tensor
-    ndg_structural_x: Tensor | None = None
     ndg_node_x: Tensor | None = None
 
     @property
@@ -57,9 +56,6 @@ class ProjectGraph:
             y=self.y.to(device),
             edge_index=self.edge_index.to(device),
             edge_type=self.edge_type.to(device),
-            ndg_structural_x=(
-                None if self.ndg_structural_x is None else self.ndg_structural_x.to(device)
-            ),
             ndg_node_x=None if self.ndg_node_x is None else self.ndg_node_x.to(device),
         )
 
@@ -85,16 +81,12 @@ def add_inverse_relations(
 
 
 def model_inputs(graph: ProjectGraph) -> dict[str, Tensor]:
-    ndg_structural_x = graph.ndg_structural_x
-    if ndg_structural_x is None:
-        ndg_structural_x = graph.metrics_x.new_empty((graph.num_nodes, 0))
     ndg_node_x = graph.ndg_node_x
     if ndg_node_x is None:
         ndg_node_x = graph.metrics_x.new_empty((graph.num_nodes, 0))
     return {
         "metrics_x": graph.metrics_x,
         "ndg_node_x": ndg_node_x,
-        "ndg_structural_x": ndg_structural_x,
         "ast_x": graph.ast_x,
         "cfg_x": graph.cfg_x,
         "view_mask": graph.view_mask,

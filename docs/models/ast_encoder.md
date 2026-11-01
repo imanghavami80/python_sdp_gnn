@@ -8,7 +8,7 @@ The AST encoder converts one variable-size class AST into one fixed-size class
 embedding. During supervised encoder training, a classifier head maps that
 embedding to a defect logit. The four-view fusion module consumes the learned embedding.
 
-The current preparation supplies 2,979 class-scoped JavaParser ASTs with no
+The current preparation supplies 2,600 class-scoped JavaParser ASTs with no
 fallbacks. See the [preparation report](../pipeline/data_preparation.md).
 
 ## Input Contract
@@ -32,7 +32,7 @@ By default, normalization is performed per graph:
 ```text
 depth = depth / maximum graph depth
 out_degree = log1p(out_degree)
-has_identifier = unchanged
+has_identifier = clamp to [0, 1]
 ```
 
 This prevents raw depth or high-degree nodes from dominating trainable node-type
@@ -58,8 +58,9 @@ nodes.
 ### `ASTEncoderConfig`
 
 Defines vocabulary size, structural feature dimension, node-type embedding
-dimension, hidden/output dimensions, number of layers, dropout, and whether
-normalization is enabled.
+dimension, hidden/output dimensions, number of layers, dropout, batch
+normalization and bidirectional edges. Per-graph feature normalization is applied
+by `ASTGraphDataset` before batching.
 
 ### `AttentionPooling`
 

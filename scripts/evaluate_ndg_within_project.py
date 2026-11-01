@@ -31,16 +31,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--ndg-index", type=Path, default=Path("outputs/promise/ndg/graph_index.csv"))
     parser.add_argument("--ndg-edge-vocab", type=Path, default=Path("outputs/promise/ndg/edge_type_vocab.json"))
     parser.add_argument("--ndg-feature-names", type=Path, default=Path("outputs/promise/ndg/feature_names.json"))
-    parser.add_argument(
-        "--ndg-structural-index",
-        type=Path,
-        default=Path("outputs/promise/ndg_structural/feature_index.csv"),
-    )
-    parser.add_argument(
-        "--ndg-structural-feature-names",
-        type=Path,
-        default=Path("outputs/promise/ndg_structural/feature_names.json"),
-    )
     parser.add_argument("--ast-index", type=Path, default=Path("outputs/promise/ast/graph_index.csv"))
     parser.add_argument("--ast-node-vocab", type=Path, default=Path("outputs/promise/ast/node_type_vocab.json"))
     parser.add_argument("--cfg-index", type=Path, default=Path("outputs/promise/cfg/graph_index.csv"))
@@ -76,12 +66,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fusion-momentum", type=float, default=0.8)
     parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
                         help="Use soft cluster memberships or a matched uniform-routing control.")
-    parser.add_argument(
-        "--ndg-structural-features",
-        action=argparse.BooleanOptionalAction,
-        default=False,
-        help="Use label-free handcrafted NDG topology descriptors after message passing.",
-    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
     parser.add_argument("--num-workers", type=int, default=0)
@@ -335,11 +319,7 @@ def main():
     relation_names = [name for name, _ in sorted(ndg_vocab.items(), key=lambda item: item[1])]
     args.ndg_node_feature_names = dependency_feature_names(relation_names)
     metric_names = common.load_json(common.resolve_path(args.ndg_feature_names))
-    structural, structural_names = None, []
-    if args.ndg_structural_features:
-        common.validate_structural_provenance(common.resolve_path(args.ndg_index), common.resolve_path(args.ndg_structural_index))
-        structural, structural_names = common.load_ndg_structural_matrices(common.resolve_path(args.ndg_structural_index), common.resolve_path(args.ndg_structural_feature_names))
-    projects = common.load_base_ndgs(common.resolve_path(args.ndg_index), len(ndg_vocab), structural)
+    projects = common.load_base_ndgs(common.resolve_path(args.ndg_index), len(ndg_vocab))
     selected = args.project or sorted(projects)
     if len(set(selected)) != len(selected) or set(selected)-set(projects):
         raise ValueError('Requested projects must be unique and exist in the NDG index')
@@ -352,7 +332,7 @@ def main():
     common.validate_cfg_inputs(common.resolve_path(args.cfg_index), ev)
     config = NDGEncoderConfig(metrics_dim=len(metric_names), ast_dim=args.embedding_dim, cfg_dim=args.embedding_dim,
                               num_edge_types=2*len(ndg_vocab), ndg_node_dim=len(args.ndg_node_feature_names),
-                              ndg_structural_dim=len(structural_names), hidden_dim=args.hidden_dim,
+                              hidden_dim=args.hidden_dim,
                               output_dim=args.embedding_dim, num_layers=args.ndg_layers, heads=args.heads,
                               dropout=args.dropout, attention_dropout=args.attention_dropout,
                               fusion_method=args.fusion, fusion_clusters=args.fusion_clusters,
@@ -363,8 +343,6 @@ def main():
     paths = [args.ast_index, args.ast_node_vocab, args.cfg_index, args.cfg_node_vocab,
              args.cfg_stmt_vocab, args.cfg_invoke_vocab, args.cfg_edge_vocab,
              args.cfg_feature_names, args.ndg_index, args.ndg_edge_vocab, args.ndg_feature_names]
-    if args.ndg_structural_features:
-        paths += [args.ndg_structural_index, args.ndg_structural_feature_names]
     print('Recording environment, source and extracted-input fingerprints...', flush=True)
     input_hashes = audit.fingerprint_inputs(paths, selected, common.resolve_path)
     common.prepare_output_dir(output)
@@ -412,8 +390,9 @@ def main():
 
 
 def common_scenario(args):
-    suffix = '' if args.fusion == 'gated' else f'_cluster_fusion_{args.fusion_routing}'
-    return f'four_view_structural_{"on" if args.ndg_structural_features else "off"}{suffix}'
+    if args.fusion == "gated":
+        return "baseline"
+    return "cluster" if args.fusion_routing == "cluster" else "cluster_uniform"
 
 
 if __name__ == '__main__':

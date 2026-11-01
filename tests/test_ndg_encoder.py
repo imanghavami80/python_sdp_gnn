@@ -27,7 +27,6 @@ from thesis_project.training import (
 
 
 def make_config(
-    ndg_structural_dim: int = 0,
     ndg_node_dim: int = 9,
 ) -> NDGEncoderConfig:
     return NDGEncoderConfig(
@@ -35,7 +34,6 @@ def make_config(
         ast_dim=16,
         cfg_dim=16,
         num_edge_types=14,
-        ndg_structural_dim=ndg_structural_dim,
         ndg_node_dim=ndg_node_dim,
         hidden_dim=32,
         output_dim=24,
@@ -51,7 +49,6 @@ def graph_inputs() -> dict[str, torch.Tensor]:
     return {
         "metrics_x": torch.randn(5, 20),
         "ndg_node_x": torch.randn(5, 9),
-        "ndg_structural_x": torch.empty(5, 0),
         "ast_x": torch.randn(5, 16),
         "cfg_x": torch.randn(5, 16),
         "view_mask": torch.tensor(
@@ -118,22 +115,6 @@ def test_four_views_keep_dataset_metrics_out_of_ndg_message_passing() -> None:
     assert inputs['metrics_x'].grad.abs().sum() > 0
 
 
-def test_ndg_structural_features_use_a_separate_bounded_gate() -> None:
-    encoder = NDGMultiViewRelationalGATEncoder(
-        make_config(ndg_structural_dim=6)
-    )
-    encoder.eval()
-    inputs = graph_inputs()
-    inputs["ndg_structural_x"] = torch.randn(5, 6)
-
-    embeddings, attention = encoder(**inputs, return_attention=True)
-
-    assert embeddings.shape == (5, 24)
-    assert attention["ndg_structural_gate"].shape == (5, 1)
-    assert torch.all(attention["ndg_structural_gate"] >= 0.0)
-    assert torch.all(attention["ndg_structural_gate"] <= 1.0)
-
-
 def test_metrics_view_is_required() -> None:
     encoder = NDGMultiViewRelationalGATEncoder(make_config())
     inputs = graph_inputs()
@@ -172,12 +153,10 @@ def test_g_mean_uses_sensitivity_and_specificity() -> None:
     assert metrics["g_mean"] == pytest.approx(0.5 ** 0.5)
 
 
-@pytest.mark.parametrize("structural", [False, True])
-def test_all_scenarios_train_and_preserve_late_fusion(structural: bool) -> None:
-    config = make_config(ndg_structural_dim=6 if structural else 0)
+def test_baseline_trains_and_preserves_late_fusion() -> None:
+    config = make_config()
     model = NDGNodeClassifier(NDGMultiViewRelationalGATEncoder(config), dropout=0.0)
     inputs = graph_inputs()
-    inputs["ndg_structural_x"] = torch.randn(5, config.ndg_structural_dim)
     loss = torch.nn.functional.binary_cross_entropy_with_logits(model(**inputs), torch.ones(5))
     loss.backward()
     assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
@@ -188,12 +167,8 @@ def test_all_scenarios_train_and_preserve_late_fusion(structural: bool) -> None:
     _, changed = model.encoder(**inputs, return_attention=True)
     assert torch.allclose(info["ndg_embeddings"], changed["ndg_embeddings"])
     assert torch.isfinite(before).all()
-    options = []
-    if structural:
-        options.append("--ndg-structural-features")
-    args = parse_args(options)
-    assert args.ndg_structural_features == structural
-    assert scenario_name(args).endswith("on" if structural else "off")
+    args = parse_args([])
+    assert scenario_name(args) == "baseline"
 
 
 def test_removed_fusion_switch_is_rejected() -> None:

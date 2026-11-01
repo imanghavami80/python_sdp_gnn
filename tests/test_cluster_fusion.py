@@ -117,7 +117,7 @@ def config(fusion='cluster', routing='cluster'):
 def graph_inputs(n=24):
     torch.manual_seed(13)
     return dict(metrics_x=torch.randn(n, 4), ndg_node_x=torch.randn(n, 7),
-                ndg_structural_x=torch.empty(n, 0), ast_x=torch.randn(n, 8), cfg_x=torch.randn(n, 8),
+                ast_x=torch.randn(n, 8), cfg_x=torch.randn(n, 8),
                 view_mask=torch.ones(n, 4, dtype=torch.bool),
                 edge_index=torch.tensor([list(range(n-1)), list(range(1, n))]),
                 edge_type=torch.zeros(n-1, dtype=torch.long))
@@ -176,8 +176,7 @@ def test_runner_masking_source_weights_artifacts_and_checkpoint_replay(tmp_path,
     paths = [f'/tmp/source_{i//2}.java' for i in range(n)]
     labels = np.repeat([0,1]*10, 2).astype('float32')
     base = runner.common.BaseNDGProject('p', names, paths, rng.normal(size=(n,4)).astype('float32'),
-        labels, np.array([np.arange(n-1), np.arange(1,n)]), np.zeros(n-1, dtype='int64'),
-        np.empty((n,0), dtype='float32'))
+        labels, np.array([np.arange(n-1), np.arange(1,n)]), np.zeros(n-1, dtype='int64'))
     split = split_files(names, paths, labels, 43)
     index = pd.DataFrame(dict(dataset_name='p', name=names, label=labels))
     lookup = {('p',name):rng.normal(size=8).astype('float32') for name in names}
@@ -245,8 +244,8 @@ def test_removed_community_flags_and_invalid_fusion_options_fail():
                   ['--fusion-routing','uniform']]:
         with pytest.raises(SystemExit):
             runner.parse_args(flags)
-    assert runner.common_scenario(runner.parse_args([])) == 'four_view_structural_off'
-    assert runner.common_scenario(runner.parse_args(['--fusion','cluster'])).endswith('cluster_fusion_cluster')
+    assert runner.common_scenario(runner.parse_args([])) == 'baseline'
+    assert runner.common_scenario(runner.parse_args(['--fusion','cluster'])) == 'cluster'
 
 
 def test_uninitialized_router_fails_and_single_expert_is_supported():

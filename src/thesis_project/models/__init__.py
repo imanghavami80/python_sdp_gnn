@@ -14,7 +14,6 @@ from thesis_project.models.cfg_encoder import (
     normalize_cfg_structural_features,
 )
 from thesis_project.models.ndg_encoder import (
-    GatedNDGStructuralAugmentation,
     GatedMultiViewFusion,
     NDGEncoderConfig,
     NDGMultiViewRelationalGATEncoder,
@@ -29,7 +28,6 @@ __all__ = [
     "CFGEncoderConfig",
     "CFGGraphClassifier",
     "GatedMultiViewFusion",
-    "GatedNDGStructuralAugmentation",
     "NDGEncoderConfig",
     "NDGMultiViewRelationalGATEncoder",
     "NDGNodeClassifier",

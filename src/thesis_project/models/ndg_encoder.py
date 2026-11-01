@@ -20,7 +20,6 @@ class NDGEncoderConfig:
     cfg_dim: int
     num_edge_types: int
     ndg_node_dim: int
-    ndg_structural_dim: int = 0
     hidden_dim: int = 128
     output_dim: int = 128
     edge_type_embedding_dim: int = 16
@@ -38,8 +37,8 @@ class NDGEncoderConfig:
         for name in ("metrics_dim", "ast_dim", "cfg_dim", "num_edge_types", "hidden_dim", "output_dim"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
-        if self.ndg_node_dim <= 0 or self.ndg_structural_dim < 0:
-            raise ValueError("NDG node dimension must be positive and structural dimension non-negative")
+        if self.ndg_node_dim <= 0:
+            raise ValueError("NDG node dimension must be positive")
         if self.edge_type_embedding_dim <= 0:
             raise ValueError("edge_type_embedding_dim must be positive")
         if self.num_layers <= 0:
@@ -74,32 +73,6 @@ class ViewProjection(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         return self.network(x)
-
-
-class GatedNDGStructuralAugmentation(nn.Module):
-    """Add label-free NDG topology descriptors to the learned NDG view."""
-
-    def __init__(self, structural_dim: int, embedding_dim: int, dropout: float) -> None:
-        super().__init__()
-        if structural_dim <= 0:
-            raise ValueError("structural_dim must be positive")
-        self.projection = ViewProjection(structural_dim, embedding_dim, dropout)
-        gate_hidden_dim = max(embedding_dim // 2, 1)
-        self.gate = nn.Sequential(
-            nn.LayerNorm(2 * embedding_dim),
-            nn.Linear(2 * embedding_dim, gate_hidden_dim),
-            nn.GELU(),
-            nn.Linear(gate_hidden_dim, 1),
-            nn.Sigmoid(),
-        )
-        # Start close to the learned NDG-only view. Structural evidence must
-        # earn a larger contribution during validation-controlled training.
-        nn.init.constant_(self.gate[-2].bias, -2.0)
-
-    def forward(self, ndg_embedding: Tensor, structural_x: Tensor) -> tuple[Tensor, Tensor]:
-        structural_state = self.projection(structural_x)
-        gate = self.gate(torch.cat([ndg_embedding, structural_state], dim=-1))
-        return ndg_embedding + gate * structural_state, gate
 
 
 class GatedMultiViewFusion(nn.Module):
@@ -199,15 +172,6 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
             nn.Dropout(config.dropout),
             nn.LayerNorm(config.output_dim),
         )
-        self.structural_augmentation = (
-            GatedNDGStructuralAugmentation(
-                config.ndg_structural_dim,
-                config.output_dim,
-                config.dropout,
-            )
-            if config.ndg_structural_dim
-            else None
-        )
         self.late_fusion = GatedMultiViewFusion(
             ndg_dim=config.output_dim,
             ast_dim=config.ast_dim,
@@ -237,7 +201,6 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
     def forward(
         self,
         metrics_x: Tensor,
-        ndg_structural_x: Tensor,
         ast_x: Tensor,
         cfg_x: Tensor,
         view_mask: Tensor,
@@ -253,8 +216,6 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
             raise ValueError("metrics_x has an unexpected shape")
         if ndg_node_x is None or ndg_node_x.shape != (num_nodes, self.config.ndg_node_dim):
             raise ValueError("ndg_node_x has an unexpected shape")
-        if ndg_structural_x.shape != (num_nodes, self.config.ndg_structural_dim):
-            raise ValueError("ndg_structural_x has an unexpected shape")
         if ast_x.shape != (num_nodes, self.config.ast_dim):
             raise ValueError("ast_x has an unexpected shape")
         if cfg_x.shape != (num_nodes, self.config.cfg_dim):
@@ -297,13 +258,6 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
             layer_outputs.append(h)
 
         ndg_embeddings = self.output_projection(torch.cat(layer_outputs, dim=-1))
-        if self.structural_augmentation is not None:
-            ndg_embeddings, structural_gate = self.structural_augmentation(
-                ndg_embeddings, ndg_structural_x
-            )
-        else:
-            structural_gate = metrics_x.new_zeros((num_nodes, 1))
-        attention["ndg_structural_gate"] = structural_gate.detach()
         if return_fusion_inputs:
             return self.late_fusion.project_views(ndg_embeddings, ast_x, cfg_x, metrics_x)
         fused, view_weights, view_embeddings, routing = self.late_fusion(

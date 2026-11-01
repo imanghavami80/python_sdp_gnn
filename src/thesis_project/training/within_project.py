@@ -70,16 +70,9 @@ def scale_from_training(graph, indices):
     std = torch.where(std > 1e-6, std, torch.ones_like(std))
     metrics = (imputed-mean)/std
     metrics[:, missing] = 0  # No training evidence for this coordinate.
-    structural = graph.ndg_structural_x
     ndg_node = graph.ndg_node_x
     params = dict(metric_medians=medians.tolist(), metric_mean=mean.tolist(), metric_std=std.tolist(),
                   all_missing_metric_columns=torch.where(missing)[0].tolist())
-    if structural is not None and structural.shape[1]:
-        sm = structural[indices].mean(dim=0)
-        ss = structural[indices].std(dim=0, unbiased=False)
-        ss = torch.where(ss > 1e-6, ss, torch.ones_like(ss))
-        structural = (structural-sm)/ss
-        params.update(structural_mean=sm.tolist(), structural_std=ss.tolist())
     if ndg_node is not None and ndg_node.shape[1]:
         nm = ndg_node[indices].mean(dim=0)
         ns = ndg_node[indices].std(dim=0, unbiased=False)
@@ -87,10 +80,9 @@ def scale_from_training(graph, indices):
         ndg_node = (ndg_node - nm) / ns
         params.update(ndg_node_mean=nm.tolist(), ndg_node_std=ns.tolist())
     if (not torch.isfinite(metrics).all()
-            or (structural is not None and not torch.isfinite(structural).all())
             or (ndg_node is not None and not torch.isfinite(ndg_node).all())):
         raise ValueError('Non-finite preprocessed features')
-    return replace(graph, metrics_x=metrics, ndg_structural_x=structural,
+    return replace(graph, metrics_x=metrics,
                    ndg_node_x=ndg_node), params
 
 

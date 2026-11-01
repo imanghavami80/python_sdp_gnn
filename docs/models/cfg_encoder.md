@@ -9,7 +9,7 @@ embedding. Unlike the AST model, control-flow semantics are carried heavily by
 typed edges, so the encoder passes learned relation embeddings directly into
 graph attention.
 
-The current preparation supplies 2,765 real class CFGs. The other 214 classes
+The current preparation supplies 2,350 real class CFGs. The other 250 classes
 have no executable bytecode and keep a masked CFG view. See the
 [preparation report](../pipeline/data_preparation.md).
 

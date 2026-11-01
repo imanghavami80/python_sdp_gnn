@@ -49,7 +49,6 @@ class BaseNDGProject:
     y: np.ndarray
     edge_index: np.ndarray
     edge_type: np.ndarray
-    ndg_structural_x: np.ndarray
 
 
 def validate_cfg_inputs(index_path: Path, edge_vocab: dict[str, int]) -> None:
@@ -197,52 +196,9 @@ def encode_cfg(
     }
 
 
-def load_ndg_structural_matrices(
-    index_path: Path,
-    feature_names_path: Path,
-) -> tuple[dict[str, np.ndarray], list[str]]:
-    """Load deterministic label-free NDG features keyed by project."""
-    index = pd.read_csv(index_path)
-    required = {"dataset_name", "num_nodes", "feature_dim", "structural_x_npy"}
-    missing = sorted(required - set(index.columns))
-    if missing:
-        raise ValueError(f"NDG structural index is missing columns: {missing}")
-    feature_names = [str(value) for value in load_json(feature_names_path)]
-    matrices: dict[str, np.ndarray] = {}
-    for _, row in index.iterrows():
-        dataset_name = str(row["dataset_name"])
-        matrix = np.load(str(row["structural_x_npy"])).astype(np.float32)
-        expected_shape = (int(row["num_nodes"]), len(feature_names))
-        if matrix.shape != expected_shape:
-            raise ValueError(
-                f"NDG structural matrix for {dataset_name} has shape {matrix.shape}; "
-                f"expected {expected_shape}"
-            )
-        if not np.isfinite(matrix).all():
-            raise ValueError(f"NDG structural matrix for {dataset_name} is not finite")
-        matrices[dataset_name] = matrix
-    return matrices, feature_names
-
-
-def validate_structural_provenance(ndg_index_path: Path, structural_index_path: Path) -> None:
-    """Do not attach old topology descriptors to the corrected dependency graph."""
-    ndgs = pd.read_csv(ndg_index_path)
-    features = pd.read_csv(structural_index_path)
-    if features.dataset_name.duplicated().any():
-        raise ValueError("Duplicate structural project rows")
-    if "source_graph_sha256" not in features:
-        raise ValueError("Re-extract structural features for the selected NDG")
-    features = features.set_index("dataset_name")
-    for _, row in ndgs.iterrows():
-        digest = hashlib.sha256(Path(row.graph_json).read_bytes()).hexdigest()
-        if row.dataset_name not in features.index or features.loc[row.dataset_name, "source_graph_sha256"] != digest:
-            raise ValueError(f"Stale or mismatched NDG structural features: {row.dataset_name}")
-
-
 def load_base_ndgs(
     index_path: Path,
     num_forward_relations: int,
-    structural_matrices: dict[str, np.ndarray] | None = None,
 ) -> dict[str, BaseNDGProject]:
     index = pd.read_csv(index_path)
     required = {"dataset_name", "graph_json", "x_npy", "y_npy", "edge_index_npy", "edge_type_npy"}
@@ -282,18 +238,6 @@ def load_base_ndgs(
             np.load(row["edge_type_npy"]).astype(np.int64),
             num_forward_relations,
         )
-        node_count = len(nodes)
-        if structural_matrices is None:
-            structural_x = np.empty((node_count, 0), dtype=np.float32)
-        else:
-            if dataset_name not in structural_matrices:
-                raise ValueError(f"Missing NDG structural features for {dataset_name}")
-            structural_x = structural_matrices[dataset_name]
-            if structural_x.shape[0] != node_count:
-                raise ValueError(
-                    f"NDG and structural node counts differ for {dataset_name}: "
-                    f"{node_count} != {structural_x.shape[0]}"
-                )
         projects[dataset_name] = BaseNDGProject(
             dataset_name=dataset_name,
             names=[str(node["name"]) for node in nodes],
@@ -302,7 +246,6 @@ def load_base_ndgs(
             y=np.load(row["y_npy"]).astype(np.float32),
             edge_index=edge_index,
             edge_type=edge_type,
-            ndg_structural_x=structural_x,
         )
     return projects
 
@@ -343,7 +286,6 @@ def assemble_ndgs(
             y=torch.from_numpy(base.y),
             edge_index=torch.from_numpy(base.edge_index),
             edge_type=torch.from_numpy(base.edge_type),
-            ndg_structural_x=torch.from_numpy(base.ndg_structural_x),
             ndg_node_x=torch.from_numpy(ndg_node_x),
         )
     return graphs

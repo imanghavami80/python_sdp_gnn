@@ -1,42 +1,34 @@
-# Documentation
+# Documentation map
 
-The current collection is Ant, Camel, Lucene, POI, Synapse and Velocity.
-Preparation and seed-43 preflight passed: 2,600 mapped classes with real ASTs,
-2,350 real CFGs and six NDGs. No neural experiment has run on these updated
-inputs. See the [repair results](../MY_FOLDER/data_preparation_repair_results.md).
-Earlier jEdit/Xalan baseline scores remain historical records.
+This documentation describes the current four-view within-project pipeline and
+its current six-project collection. Measured results live in
+[experiments](../experiments/README.md); model descriptions explain the code.
 
-Read these in order:
+## Read in this order
 
-1. [Project setup and commands](../README.md).
-2. [Dataset, preprocessing results and limitations](pipeline/data_preparation.md).
-3. [Four-view model and attention fusion](features/four_view_dependency_inputs.md).
-4. [Training protocol and result files](training/evaluate_ndg_within_project.md).
-5. [Current baseline configuration and results](training/baseline_results.md).
+1. [Preparation and coverage](pipeline/data_preparation.md): commands from raw
+   CSV/source to audited graphs, current counts and remaining limitations.
+2. [Four-view flow](features/four_view_dependency_inputs.md): what each embedding
+   represents and where attention fusion occurs.
+3. [Cluster fusion](features/cluster_fusion.md): project-specific clustering,
+   soft routing and fusion experts.
+4. [Training and evaluation](training/evaluate_ndg_within_project.md): leakage
+   boundaries, model selection, commands and artifact formats.
+5. [Seed-43 baseline versus clustering](../experiments/seed43_baseline_vs_cluster.md).
 
-Implementation details:
+## Implementation details
 
-- Data: [mapping and cleaning](pipeline/preprocess_promise.md),
-  [AST extraction](pipeline/extract_promise_ast.md),
-  [CFG extraction](pipeline/extract_promise_cfg.md),
-  [NDG extraction](pipeline/extract_promise_ndg.md).
-- Models: [AST](models/ast_encoder.md), [CFG](models/cfg_encoder.md),
-  [NDG and fusion](models/ndg_encoder.md).
-- Reference: [Soot backend](reference/soot_cfg_extractor.md),
-  [training utilities](training/ndg_training.md),
-  [testing](reference/testing.md),
-  [improvement protocol](reference/model_improvement.md).
-- Optional experiment after the baseline:
-  [NDG structural descriptors](features/ndg_structural_features.md).
-- Current clustering experiment:
-  [Online cluster-routed fusion, research basis and run commands](features/cluster_fusion.md).
-- [Six-project NDG community diagnostic and findings](../MY_FOLDER/ndg_community_diagnostic_six_projects.md).
+| Area | Guide | Main implementation |
+| --- | --- | --- |
+| Mapping and CSV cleaning | [Preprocessing](pipeline/preprocess_promise.md) | `scripts/preprocess_promise.py` |
+| Syntax graphs | [AST extraction](pipeline/extract_promise_ast.md) | `scripts/extract_promise_ast.py` |
+| Control-flow graphs | [CFG extraction](pipeline/extract_promise_cfg.md) | `scripts/extract_promise_cfg.py` |
+| Dependency graphs | [NDG extraction](pipeline/extract_promise_ndg.md) | `scripts/extract_promise_ndg.py` |
+| AST representations | [AST encoder](models/ast_encoder.md) | `src/thesis_project/models/ast_encoder.py` |
+| CFG representations | [CFG encoder](models/cfg_encoder.md) | `src/thesis_project/models/cfg_encoder.py` |
+| NDG and attention fusion | [NDG encoder](models/ndg_encoder.md) | `src/thesis_project/models/ndg_encoder.py` |
+| CFG Java backend | [Soot backend](reference/soot_cfg_extractor.md) | `scripts/soot_cfg_extractor.java` |
+| Verification | [Testing](reference/testing.md) | `tests/` |
 
-Historical records describe earlier datasets and implementations:
-
-- [Earlier twelve-project baseline](archive/four_view_baseline_12_projects.md).
-- [Earlier representation changes](features/representation_improvements.md).
-- [Earlier embedding-clustering experiment](training/embedding_clustering_results.md).
-
-The baseline record uses the completed run's JSON and CSV files. Preparation
-coverage and eligibility are data checks; they are not model performance results.
+Raw projects, generated graphs and trained checkpoints are not tracked in Git.
+Keep output directories alongside the experiment report for full replay.

@@ -1,87 +1,164 @@
-# Within-project evaluation
+# Training and within-project evaluation
 
-`scripts/evaluate_ndg_within_project.py` trains one four-view model per project.
-It uses only labeled classes from that project. Source-file groups are split approximately
-60% training, 20% validation, and 20% test, with both defect classes required
-in each partition. The same split is used for AST, CFG, and NDG. Ineligible
-projects appear in `project_eligibility.csv` with a reason.
+**Entry point:** `scripts/evaluate_ndg_within_project.py`.
+One independent model is trained for each selected project; data from different
+projects are not pooled for training or clustering.
 
-The current collection contains six projects and 2,979 classes. All six passed
-the seed-43 baseline run. See the [baseline record](baseline_results.md) for
-the fixed configuration and observed results.
+## Split and supervision
 
-## Training flow
+`split_files` in `src/thesis_project/training/within_project.py` creates an
+approximately 60/20/20 train/validation/test split of resolved source-file groups.
+Classes sharing a file always remain together. A mixed-label file is stratified
+as defective if any of its class rows is defective. Each partition must contain
+both classes; at least three source groups per class are required. Actual class
+fractions can differ slightly from group fractions.
 
-1. Train AST and CFG encoders using training classes; choose their checkpoints by
-   validation loss. Missing AST/CFG graphs are masked.
-2. Derive the NDG node input from directed, typed dependencies. Scale it and
-   the dataset metrics using training nodes only. Metrics are a separate view.
-3. Train the NDG encoder and gated four-view fusion on the full unlabeled graph,
-   using **only training labels** in the loss. Test labels are hidden from the
-   training graph.
-4. Choose the NDG checkpoint by validation loss and its prediction threshold
-   by validation F1. Evaluate that checkpoint once on test classes.
+The same class split is used by every view. Preflight also requires both classes
+in the available AST/CFG training and validation graphs. `--require-all-projects`
+stops before training if a selected project is ineligible.
 
-This is **transductive** evaluation: test-class features and dependency edges are
-visible, but their labels are not. It estimates prediction for known classes with
-withheld labels, not future releases. The AST/CFG checkpoints are frozen during
-NDG and fusion training.
+## Training stages
 
-## Run from scratch
+1. **AST:** fit the GIN classifier on training ASTs; select the checkpoint by
+   validation loss. Encode all available class ASTs with that checkpoint.
+2. **CFG:** repeat using the edge-aware GATv2 classifier on real CFGs. Zero-fill
+   unavailable embeddings and keep their availability mask false.
+3. **Prepare NDG inputs:** derive 19 dependency coordinates from forward edges;
+   add separately typed inverse edges for message passing. Impute Metrics from
+   training medians and standardize Metrics and dependency signatures using
+   training-only statistics. Save those parameters in the checkpoint.
+4. **NDG and fusion:** freeze AST/CFG. Jointly train the NDG GAT, per-view
+   projections, fusion and binary head using training nodes' labels. Weighted
+   binary cross entropy uses the training clean/defective ratio as positive weight.
+   AdamW and gradient clipping at norm 5 are used for this stage.
+5. **Selection:** keep the checkpoint with the best validation loss, using
+   patience and minimum improvement. Cluster models save the matching centroid
+   state. There is no retraining on train+validation after selection.
+6. **Threshold:** maximize F1 on validation probabilities; candidates are their
+   unique values plus 0.5, with ties resolved closest to 0.5.
+7. **Test:** evaluate the selected checkpoint/threshold on held-out class labels.
+   Test labels are hidden from training/model-selection code, including upstream
+   encoder loaders. No test-driven checkpoint or threshold selection occurs.
 
-First run `scripts/prepare_promise.py` as described in the [README](../../README.md), then:
+The protocol is **within-project transductive grouped holdout**. All graph nodes,
+unlabeled features and edges are visible, including held-out ones. Training-node
+NDG embeddings can therefore depend on held-out features through message passing.
+This estimates prediction for known classes with withheld labels, not prediction
+for an unseen future release. Direct centroid fitting/updates use training rows
+only. See [cluster fusion](../features/cluster_fusion.md) for the router details.
+
+## Default configuration
+
+| Setting | Value |
+| --- | --- |
+| AST / CFG maximum epochs | 50 each |
+| NDG / fusion maximum epochs | 100 |
+| Patience / minimum validation-loss improvement | 10 / 0.0001 |
+| Learning rate / weight decay | 0.001 / 0.0001 |
+| Hidden / embedding width | 128 / 128 |
+| AST / CFG / NDG layers | 3 / 3 / 2 |
+| GAT heads | 4 |
+| Dropout / attention dropout | 0.2 / 0.15 |
+| AST / CFG batch size | 32 / 32 |
+| Cluster count / temperature / momentum | 3 / 0.2 / 0.8 |
+
+`--seed 43` uses split/AST seed 43, CFG seed 1043 and NDG seed 2043.
+Deterministic PyTorch algorithms are enabled by default. The recorded experiments
+used CPU. Hardware/library versions are recorded per run.
+
+## Commands
+
+Run [preparation](../pipeline/data_preparation.md) first. Then:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --no-ndg-structural-features --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/six_project_clean_four_view_seed43
+  --fusion gated --require-all-projects --device cpu --seed 43 \
+  --output-dir outputs/promise/within_project/baseline_seed43
+
+.venv/bin/python scripts/evaluate_ndg_within_project.py \
+  --fusion cluster --fusion-clusters 3 --fusion-routing cluster \
+  --require-all-projects --device cpu --seed 43 \
+  --output-dir outputs/promise/within_project/cluster_seed43
 ```
 
-Use a fresh output directory for each run. `--project ant-1.7` selects one
-project. `--preflight-only` checks eligibility without training, also using a
-fresh directory. Optional handcrafted NDG features can be tested separately
-with `--ndg-structural-features` after running
-`scripts/extract_ndg_structural_features.py`.
+Both commands train all required neural components from the prepared graphs.
+Output directories must be empty. Change the directory for a new run; the above
+paths already hold the reported results. `--project ant-1.7` restricts selection;
+repeat `--project` to select several. `--preflight-only` checks preparation,
+splits and fingerprints without fitting encoders or clusters. CLI details:
 
-The [cluster-fusion experiment](../features/cluster_fusion.md) uses
-`--fusion cluster`, with `--fusion-routing uniform` as a matched control and
-`--fusion gated` as the default baseline. It uses existing dependencies.
-Centroids are fitted and updated separately from training rows in each project;
-the same NDG loss trains the attention experts from the first epoch. Preflight
-checks extraction and split support, without training or fitting clusters.
+```bash
+.venv/bin/python scripts/evaluate_ndg_within_project.py --help
+```
 
-## Read the results
+Without `--output-dir`, paths are `within_project/baseline/seed_<seed>` or
+`within_project/cluster/seed_<seed>` under `outputs/promise/`.
 
-- `within_project_summary.json` contains **macro averages** under
-  `model_macro_project_metrics` and `majority_class_macro_project_metrics`. Every
-  completed project has equal weight. It does not contain pooled metrics.
-- `project_metrics.csv` contains one test-score row per project.
-- `all_test_node_predictions.csv` contains held-out class predictions. It is
-  saved for audit, not for computing a pooled headline result.
-- `projects/<project>/file_view_embeddings.npz` contains four aligned,
-  projected class embeddings, availability masks, and learned fusion weights.
-  The filename is retained for compatibility; rows are PROMISE classes.
-  `test_node_embeddings.npy` contains the final fused test embeddings.
-- Project folders also hold splits, AST/CFG/NDG checkpoints, validation
-  histories, and the exact preprocessing parameters needed to replay a model.
-- `run_manifest.json` records arguments, environment, seeds, and input hashes.
-- Cluster fusion also saves `fusion_summary.json`, `fusion_assignments.csv`,
-  `fusion_profiles.csv` and `fusion_routing.npz`, covering cluster support,
-  soft membership, entropy and per-expert view weights. Checkpoints retain the
-  selected centroids and experts for replay without refitting clusters.
+## Outputs and interpretation
 
-The `majority_class_macro_project_metrics` section is a simple predictor that
-always chooses each project's training-majority label. It is not an earlier
-neural baseline. The current experiment's scores are under
-`model_macro_project_metrics`.
+| Output | Meaning |
+| --- | --- |
+| `run_manifest.json` | Arguments, runtime versions, stage seeds, source and input SHA-256 hashes. |
+| `project_eligibility.csv` | Class support, view availability and partition sizes for every selected project. |
+| `project_metrics.csv` | One row of neural and training-majority test metrics per project, epochs, threshold and timing. |
+| `within_project_summary.json` | Equal-project macro mean, sample SD, median and valid-project count for each metric. |
+| `all_test_node_predictions.csv` | All held-out predictions for inspection; not a pooled headline score. |
+| `projects/<project>/split.csv`, `split.json` | Exact grouped membership, class counts and protocol metadata. |
+| `ast_encoder.pt`, `cfg_encoder.pt`, `ndg_encoder.pt` | Selected model states; NDG checkpoint also stores scaled inputs, preprocessing, split and threshold. |
+| `*_selection_history.csv` | Training/validation loss history for checkpoint selection. |
+| `validation_predictions.csv`, `test_node_predictions.csv` | Probabilities and held-out decisions. |
+| `file_view_embeddings.npz` | Four projected class-view matrices, masks, names and attention weights. |
+| `test_node_embeddings.npy` | Final fused test embeddings. |
 
-After training, update the [baseline record](baseline_results.md) from its
-summary and per-project CSV. Confirm all six projects completed and check the
-valid-project counts for each metric. The current seed-43 preflight assigns
-594 test classes in total; that count alone is not a model result. Compare
-later runs on the same projects, source inputs, split seed and extraction
-version. A single seed does not establish robustness.
+Cluster runs additionally save [routing diagnostics](../features/cluster_fusion.md#diagnostics).
 
-Older reports used `baseline_macro_project_metrics` for the dummy predictor.
-The [historical twelve-project neural baseline](../archive/four_view_baseline_12_projects.md)
-used a different collection and graph extraction setup.
+**The current neural model scores are under `model_macro_project_metrics`.**
+`majority_class_macro_project_metrics` is a dummy predictor that always selects
+that project's training-majority label; it is not the gated neural baseline.
+To compare clustering to baseline, read their separate output directories.
+
+F1, Precision and Recall use defective label 1. Macro here means averaging the
+per-project values, not averaging class-0 and class-1 F1. PR AUC is computed as
+average precision. The summary's SD is across projects, not across repeated seeds.
+
+See the [current result report](../../experiments/seed43_baseline_vs_cluster.md).
+Future comparisons must match inputs, projects, split files and training settings;
+inspect hashes rather than assuming identical data from an identical seed.
+
+## Replay the reported checkpoints after API cleanup
+
+The recorded seed-43 checkpoints predate the current input/configuration schema.
+Their baseline/cluster model parameter tensors are unchanged. For these two runs,
+select the current configuration fields and named forward inputs when loading:
+
+```python
+from dataclasses import fields
+import inspect
+import torch
+from thesis_project.models import NDGEncoderConfig
+from thesis_project.training.ndg import make_model
+
+checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+config_keys = {field.name for field in fields(NDGEncoderConfig)}
+config = NDGEncoderConfig(**{
+    key: value for key, value in checkpoint["encoder_config"].items()
+    if key in config_keys
+})
+model = make_model(config, torch.device("cpu"))
+model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+model.eval()
+input_keys = set(inspect.signature(model.encoder.forward).parameters)
+inputs = {
+    key: value for key, value in checkpoint["model_inputs"].items()
+    if key in input_keys
+}
+with torch.no_grad():
+    probabilities = torch.sigmoid(model(**inputs))
+test_probabilities = probabilities[checkpoint["split"]["test"]]
+```
+
+Use this only with trusted local checkpoints. All twelve reported project
+checkpoints were replayed after cleanup, matching saved test probabilities within
+3e-8. New checkpoints use the current schema directly. Filtering fields is a
+specific adaptation for these recorded runs, not a general migration guarantee
+for arbitrary model versions.

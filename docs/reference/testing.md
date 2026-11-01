@@ -1,40 +1,52 @@
-# 17 — Testing and Validation
+# Testing and verification
 
-Run `.venv/bin/python -m pytest -q` from the repository root.
-
-The suite covers preprocessing, Java source mapping, AST/CFG extraction and
-encoding, typed NDG dependencies, optional structural descriptors, masked late
-fusion, source-file grouping, training-only scaling, and held-out-label isolation.
-Within-project integration tests verify checkpoint prediction reproduction,
-validation-controlled training and identical predictions after test-label changes.
-Four-view tests verify directed dependency signatures, metrics/NDG separation,
-missing-view masks, training-only scaling, saved view embeddings, macro
-aggregation, and checkpoint replay.
-
-`tests/test_cluster_fusion.py` checks normalization, missing-view masks,
-training-only centroid fitting/updates, source-file weights, first-step expert
-gradients, shared initialization/RNG, uniform controls, test-label masking and
-checkpoint replay. Its integration tests mock training and use synthetic graphs.
+From the repository root:
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_cluster_fusion.py
+.venv/bin/python -m pytest -q
 ```
 
-For a real-data eligibility check without training:
+## Coverage
+
+- **Preparation:** strict labels/metrics, class/source mapping, hash-bound scope
+  exclusions, dependency archive selection and checksums, stale input rejection.
+- **Graph extraction:** declaration-scoped AST syntax, exceptional CFG semantics,
+  non-executable view handling and typed scope-aware NDG dependencies.
+- **Models:** tensor contracts, syntax/edge embeddings, graph pooling, independent
+  NDG message passing, required Metrics view and exact missing-view masks.
+- **Evaluation:** grouped splits, training-only preprocessing, equal-project macro
+  reporting, withheld test labels and checkpoint prediction reproduction.
+- **Cluster fusion:** per-view normalization, masked distances, training-only
+  fitting/updates, source-file weights, expert gradients, shared initialization,
+  uniform control behavior, routing artifacts and checkpoint replay.
+
+The runner integration tests use synthetic graphs and mock upstream training.
+They verify supervision boundaries and artifact behavior, not predictive quality.
+Some extraction integration tests invoke Java and require JDK 17+ and the pinned
+analysis libraries. Prepare tools explicitly when needed:
+
+```bash
+.venv/bin/python scripts/java_source.py --setup-tools
+```
+
+A focused model/protocol check:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_ndg_encoder.py \
+  tests/test_cluster_fusion.py tests/test_within_project.py tests/test_ndg_node_inputs.py
+```
+
+For real-data readiness without training:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --project ant-1.7 --preflight-only --no-ndg-structural-features \
-  --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/verification_preflight
+  --preflight-only --require-all-projects --device cpu --seed 43 \
+  --output-dir outputs/promise/within_project/verification_seed43
 ```
 
-Use a fresh output directory. Check source-file split membership, class counts
-and view availability. The preparation audit must pass before using the new
-JavaParser graphs. The Java frontend integration tests require JDK 17+ and
-the pinned libraries from `scripts/java_source.py --setup-tools`. See [the evaluation guide](../training/evaluate_ndg_within_project.md).
-
-At the current preparation checkpoint, 85 tests passed and the saved seed-43
-preflight reported six eligible projects and zero ineligible projects. These
-checks did not train a model. The subsequent completed seed-43 experiment is
-reported separately in the [baseline record](../training/baseline_results.md).
+Use a fresh directory. The quality audit must pass first; preflight checks hashes,
+class support, grouping and available views, but does not fit models or clusters.
+For changes to input mapping, regenerate all views and rerun the audit. For model
+changes, run the focused tests and check that checkpoint replay and held-out-label
+isolation still pass. Predictive results are recorded in
+[experiments](../../experiments/README.md), separately from test success.

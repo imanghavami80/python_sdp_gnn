@@ -189,25 +189,6 @@ def test_ast_syntax_reaches_model_and_backward():
     assert all(e.weight.grad is not None for e in model.syntax_embeddings)
 
 
-def test_structural_features_reject_changed_source_graph(tmp_path):
-    import hashlib
-    import pandas as pd
-    from ndg_common import validate_structural_provenance
-
-    graph = tmp_path / "graph.json"
-    graph.write_text('{"edges": []}', encoding="utf-8")
-    ndg_index = tmp_path / "ndg.csv"
-    feature_index = tmp_path / "features.csv"
-    pd.DataFrame([{"dataset_name": "project", "graph_json": str(graph),
-                   "resolution": "lexical_scope"}]).to_csv(ndg_index, index=False)
-    pd.DataFrame([{"dataset_name": "project",
-                   "source_graph_sha256": hashlib.sha256(graph.read_bytes()).hexdigest()}]).to_csv(feature_index, index=False)
-    validate_structural_provenance(ndg_index, feature_index)
-    graph.write_text('{"edges": [[0, 1]]}', encoding="utf-8")
-    with pytest.raises(ValueError, match="Stale or mismatched"):
-        validate_structural_provenance(ndg_index, feature_index)
-
-
 def test_ndg_loader_requires_scope_aware_inputs(tmp_path):
     import pandas as pd
     from ndg_common import load_base_ndgs
@@ -223,15 +204,3 @@ def test_ndg_loader_requires_scope_aware_inputs(tmp_path):
         pd.DataFrame([candidate]).to_csv(index, index=False)
         with pytest.raises(ValueError, match="Scope-aware NDG inputs required"):
             load_base_ndgs(index, 7)
-
-
-def test_structural_features_require_source_fingerprint(tmp_path):
-    import pandas as pd
-    from ndg_common import validate_structural_provenance
-
-    index = tmp_path / "ndg.csv"
-    features = tmp_path / "features.csv"
-    pd.DataFrame([{"dataset_name": "project"}]).to_csv(index, index=False)
-    pd.DataFrame([{"dataset_name": "project"}]).to_csv(features, index=False)
-    with pytest.raises(ValueError, match="Re-extract structural features"):
-        validate_structural_provenance(index, features)

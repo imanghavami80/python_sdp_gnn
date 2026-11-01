@@ -50,20 +50,19 @@ def test_scaling_ignores_heldout_metrics_and_labels():
     assert params == other_params
 
 
-@pytest.mark.parametrize('structural', [False, True])
-def test_end_to_end_masking_and_checkpoint(tmp_path, monkeypatch, structural):
+@pytest.mark.parametrize('fusion', ['gated', 'cluster'])
+def test_end_to_end_masking_and_checkpoint(tmp_path, monkeypatch, fusion):
     rng = np.random.default_rng(42)
     n = 40
     names = [f'file_{i}' for i in range(n)]
     base = runner.common.BaseNDGProject('p', names, names, rng.normal(size=(n,4)).astype('float32'),
                                        np.array([0,1]*20,dtype='float32'),
-                                       np.array([np.arange(n-1),np.arange(1,n)]), np.zeros(n-1,dtype='int64'),
-                                       rng.normal(size=(n, 6 if structural else 0)).astype('float32'))
+                                       np.array([np.arange(n-1),np.arange(1,n)]), np.zeros(n-1,dtype='int64'))
     split = split_files(names,names,base.y,42)
     index = pd.DataFrame(dict(dataset_name='p',name=names,label=base.y))
     lookup = {('p',name):rng.normal(size=8).astype('float32') for name in names}
-    config = NDGEncoderConfig(metrics_dim=4,ast_dim=8,cfg_dim=8,num_edge_types=2,hidden_dim=8,output_dim=8,heads=2,dropout=0.,ndg_structural_dim=6 if structural else 0,ndg_node_dim=7)
-    args = runner.parse_args(['--ndg-epochs','4','--patience','2','--embedding-dim','8','--hidden-dim','8'])
+    config = NDGEncoderConfig(metrics_dim=4,ast_dim=8,cfg_dim=8,num_edge_types=2,hidden_dim=8,output_dim=8,heads=2,dropout=0.,ndg_node_dim=7,fusion_method=fusion)
+    args = runner.parse_args(['--fusion',fusion,'--ndg-epochs','4','--patience','2','--embedding-dim','8','--hidden-dim','8'])
     args.ndg_node_feature_names = [f'feature_{i}' for i in range(7)]
     calls=[]
 

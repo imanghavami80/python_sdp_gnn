@@ -1,34 +1,60 @@
-# NDG encoder and fusion
+# NDG encoder and four-view fusion
 
-The NDG encoder starts each class node with a 19-value, label-free dependency
-signature. Relation-aware graph attention passes information along directed,
-typed edges and produces one NDG embedding per class. Dataset metrics do not
-enter these graph updates.
+**Implementation:** `src/thesis_project/models/ndg_encoder.py`.
 
-AST, CFG, NDG, and metrics embeddings are projected to a common width. A
-masked softmax gate learns one weight per available view and class. The four
-weighted vectors keep separate positions in the fusion layer, followed by a
-small projection and binary classifier. Missing AST or CFG embeddings receive
-zero weight. The gate weights describe model behavior; they are not causal
-feature importance.
+## Input contract
 
-Optional handcrafted NDG structural descriptors use a gated residual addition
-to the NDG embedding. The default four-view experiment leaves them disabled.
+`NDGEncoderConfig` defines Metrics, AST, CFG and NDG node-input dimensions,
+relation count, hidden/output widths, GAT layers/heads and fusion settings.
+Defaults in the experiment runner are hidden/output width 128, two NDG layers,
+four heads, dropout 0.2 and attention dropout 0.15.
 
-The optional [cluster-routed fusion experiment](../features/cluster_fusion.md)
-uses online training-only spherical clusters to mix compact attention experts.
-Every expert learns input-dependent weights for the four views. It changes
-fusion without adding an NDG context branch. The baseline remains the default
-(`--fusion gated`); `--fusion cluster` selects the new method.
+`NDGMultiViewRelationalGATEncoder.forward` receives:
 
-See [the model flow](../features/four_view_dependency_inputs.md) for the
-diagram and [the evaluation guide](../training/evaluate_ndg_within_project.md)
-for training and saved outputs.
+| Tensor | Shape | Meaning |
+| --- | --- | --- |
+| `ndg_node_x` | `[N, 19]` for seven relations | Training-scaled dependency signature |
+| `metrics_x` | `[N, 20]` | Training-imputed/scaled log1p metrics |
+| `ast_x`, `cfg_x` | `[N, embedding_dim]` | Frozen upstream embeddings |
+| `view_mask` | `[N, 4]` | Availability in NDG, Metrics, AST, CFG order |
+| `edge_index` | `[2, E]` | Forward and separately typed inverse edges |
+| `edge_type` | `[E]` | IDs in the forward/inverse relation vocabulary |
 
-The current collection has six project graphs, 2,979 labeled class nodes and
-22,644 directed typed edges. JavaParser Symbol Solver supplies the dependencies;
-all 2,979 classes have an AST and 214 have a masked CFG view. The
-[baseline run](../training/baseline_results.md) is complete. The
-[five-seed cluster-fusion result](../../MY_FOLDER/cluster_fusion_multiseed_results.md)
-does not confirm the initial seed-43 gain. Mean macro F1 is 0.6721 for cluster
-fusion versus 0.6779 for baseline; the ordinary model remains the reference.
+NDG and Metrics must be available for every node. AST/CFG may be masked.
+
+## Message passing
+
+1. `ViewProjection` maps the dependency signature to hidden width.
+2. Each relation ID receives a trainable 16-dimensional edge embedding.
+3. Each GATv2 layer uses these relation embeddings, then residual addition,
+   GELU/dropout and LayerNorm. Automatic self-loop insertion is disabled;
+   residual paths preserve each node's own information.
+4. Concatenate the initial hidden state and all layer outputs, then project to
+   the NDG output width. Each class now has a contextual NDG embedding.
+
+Metrics, AST and CFG do not enter these graph updates. The extracted graph has
+seven forward relation types; message passing has fourteen after inverse edges.
+The collection's 18,971 edge count refers to forward extraction only.
+
+## Late fusion and output
+
+`GatedMultiViewFusion` projects NDG, Metrics, AST and CFG independently to common
+width and adds learned view identities. A masked attention gate scores the views.
+With `fusion_method="cluster"`, `ClusterFusionRouter` mixes expert-specific
+attention distributions using soft training-cluster memberships. Otherwise the
+ordinary gate supplies the final weights.
+
+Weights multiply the four view slots before concatenation. A shared linear/GELU/
+dropout/LayerNorm fusion layer and a final output projection yield one fused
+embedding per class. `NDGNodeClassifier` adds dropout and a scalar linear head;
+sigmoid converts logits to defect probabilities.
+
+`return_attention=True` returns fused embeddings plus detached projected views,
+view weights, NDG embeddings and final-layer edge attention. Cluster models also
+return memberships, effective routes and expert attention. These are diagnostics,
+not causal explanations. `return_fusion_inputs=True` exposes projected views for
+training-only centroid initialization and updates.
+
+See [four-view flow](../features/four_view_dependency_inputs.md),
+[cluster fusion](../features/cluster_fusion.md) and
+[evaluation](../training/evaluate_ndg_within_project.md).

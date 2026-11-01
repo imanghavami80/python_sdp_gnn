@@ -30,7 +30,7 @@ Outputs are graph JSON, NumPy tensors, a vocabulary, `graph_index.csv`, and
 and the command exits unsuccessfully. Successful preparation requires one
 strict AST per mapped sample.
 
-The current preparation generated 2,979 ASTs with zero fallbacks or failures.
+The current preparation generated 2,600 ASTs with zero fallbacks or failures.
 These are source graphs; learned embeddings are produced during the baseline
 training run. See the [preparation report](data_preparation.md).
 

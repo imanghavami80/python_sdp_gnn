@@ -1,83 +1,128 @@
-# Preparing the current six-project dataset
+# Data preparation and coverage
 
-**Verified: 2026-11-01.** Source mapping, AST/CFG/NDG extraction, structural features and the seed-43 eligibility preflight passed. `ready_for_training` is true. No neural experiment has been run on this updated collection.
+## Inputs and releases
 
-## Current data
+Each CSV row identifies a labeled Java class. The input layout is
+`projects/<project>/<dataset>.csv` with its corresponding source release under
+`projects/<project>/<dataset>/`. A source file can contain several labeled
+classes; these remain separate samples but must share an evaluation split.
 
-| Dataset | Mapped/raw CSV classes | Defective/clean | AST | Real CFG | Masked CFG | NDG edges |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| ant-1.7 | 745/745 | 166/579 | 745 | 682 | 63 | 5998 |
-| camel-1.2 | 590/608 | 216/374 | 590 | 512 | 78 | 3878 |
-| lucene-2.4 | 339/340 | 203/136 | 339 | 324 | 15 | 2815 |
-| poi-3.0 | 442/442 | 281/161 | 442 | 414 | 28 | 3179 |
-| synapse-1.2 | 256/256 | 86/170 | 256 | 228 | 28 | 1539 |
-| velocity-1.6 | 228/229 | 78/150 | 228 | 190 | 38 | 1562 |
+| Dataset identifier | Source / official bytecode version |
+| --- | --- |
+| ant-1.7 | 1.7.0 |
+| camel-1.2 | 1.2.0 |
+| lucene-2.4 | 2.4.0 |
+| poi-3.0 | 3.0-FINAL |
+| synapse-1.2 | 1.2 |
+| velocity-1.6 | 1.6.1: both the CSV version and source POM identify this release |
 
-There are 2,600 mapped classes in 2,583 Java files. Source records are classes;
-multiple classes in one source file must remain in the same evaluation split.
-The 250 masked CFGs belong to 222 interfaces and 28 annotations without
-executable bytecode. No AST fallback or CFG placeholder is used.
+`configs/java_projects.json` supplies configured language levels and source
+subtree overrides. Projects without an entry use the Java 8 parser default
+in `scripts/java_source.py`; this is a parser setting, not the runtime JDK.
+Exact-release binaries are pinned in
+`configs/java_bytecode.json`. `configs/java_dependencies.json` pins additional
+libraries needed for source symbol resolution. Downloads and selected archive
+members are checksum-verified. Missing libraries cause a preparation problem,
+not a fabricated graph.
 
-## Flow and commands
+## Run all stages
 
-```text
-CSV metrics/labels + corresponding Java release source
-  -> class mapping and log1p metrics
-  -> class AST + official-bytecode CFG + typed project NDG
-  -> optional NDG topology descriptors
-  -> alignment/quality audit
-  -> grouped seed-43 eligibility check
-```
+With Python dependencies and JDK 17+ installed:
 
 ```bash
 .venv/bin/python scripts/prepare_promise.py --projects-root projects
-.venv/bin/python scripts/extract_ndg_structural_features.py --seed 43
 ```
 
-The preparation wrapper includes the final audit. To rerun only dependency
-analysis after updating its pinned libraries:
+The wrapper executes the following stages in order. To run them individually
+from the repository root, use:
 
 ```bash
+.venv/bin/python scripts/preprocess_promise.py --projects-root projects
+.venv/bin/python scripts/extract_promise_ast.py
+.venv/bin/python scripts/extract_promise_cfg.py
 .venv/bin/python scripts/extract_promise_ndg.py
-.venv/bin/python scripts/extract_ndg_structural_features.py --seed 43
 .venv/bin/python scripts/audit_promise_data.py
 ```
 
-JavaParser parses declared-class ASTs and resolves typed dependencies; Soot
-extracts exceptional CFGs. Pinned official release binaries cover all mapped
-classes in this collection; no supplemental compilation was needed. Camel's
-actual release is 1.2.0. Velocity's shortened dataset identifier is 1.6, but
-both its CSV and source POM specify 1.6.1, which is the selected binary version.
+1. **Map and clean:** validate labels/metrics, map actual declarations to source,
+   record identities and hashes, and apply `log1p` to the 20 metrics.
+2. **AST:** JavaParser extracts the declaration subtree for every mapped class.
+   Parsing failures stop extraction; no fallback AST is generated.
+3. **CFG:** Soot extracts exceptional control flow from matching release bytecode.
+   All mapped classes in this collection have official bytecode. Zero concrete
+   methods means an unavailable CFG view; it does not produce a placeholder.
+4. **NDG:** JavaParser Symbol Solver resolves directed, typed dependencies using
+   the full project source and pinned libraries as context. Only mapped labeled
+   classes become graph nodes; unlabeled classes help resolution only.
+5. **Audit:** check identities, labels, view coverage, source and bytecode
+   provenance, exclusions and graph tensors. The wrapper marks preparation as
+   incomplete until all stages pass.
 
-## Quality rules and remaining limitations
+Prepared graphs are not trained embeddings. The evaluation command trains AST
+and CFG first, then NDG and fusion. No separate embedding training is required.
 
-The default source-coverage gate remains 99% of eligible records. Camel has
-18 documented, CSV-hash-bound scope exclusions: five package-info records
-and 13 third-party Commons Logging records absent from the supplied source.
-Raw coverage remains 590/608 (97.04%); eligible coverage is 590/590 (100%).
-Neither labels nor original data rows are changed. Inspect both coverage
-columns and the explicit reasons in `excluded_samples.csv`. A changed CSV
-or an excluded record that now maps to source requires policy review.
+## Verified coverage
 
-Lucene excludes its generated `RemoteSearchable_Stub`; Velocity excludes an
-ambiguous `EscapeReference` class name. These still count against eligible
-coverage, which remains above 99%. Historical label correctness is not
-independently established by successful source mapping.
+Snapshot: 2026-11-01, the inputs used for the
+[completed seed-43 experiment](../../experiments/seed43_baseline_vs_cluster.md).
 
-Camel reference resolution improved to 99.81%, with 34 remaining parser/symbol
-warnings; Velocity now resolves 100%. Other projects resolve at least 99.57%.
-Reference-resolution percentages do not measure internal-edge completeness.
-Camel and POI retain distinct classes with identical Metrics vectors but
-different labels; these are reported, not silently deleted.
+| Dataset | Mapped/raw classes | Defective/clean | AST | Real CFG | Masked CFG | Forward NDG edges |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ant-1.7 | 745/745 | 166/579 | 745 | 682 | 63 | 5,998 |
+| camel-1.2 | 590/608 | 216/374 | 590 | 512 | 78 | 3,878 |
+| lucene-2.4 | 339/340 | 203/136 | 339 | 324 | 15 | 2,815 |
+| poi-3.0 | 442/442 | 281/161 | 442 | 414 | 28 | 3,179 |
+| synapse-1.2 | 256/256 | 86/170 | 256 | 228 | 28 | 1,539 |
+| velocity-1.6 | 228/229 | 78/150 | 228 | 190 | 38 | 1,562 |
+| **Total** | **2,600/2,620** | **1,030/1,570** | **2,600** | **2,350** | **250** | **18,971** |
 
-Read `outputs/promise/quality/data_quality.md`, `project_quality.csv` and
-`excluded_samples.csv`. The evaluator checks audited inputs before training.
-Thirty-eight structural features are finite and match the current NDG hashes;
-regenerate them whenever dependency graphs change. Training-only fitted
-scaling is deferred to the evaluator. Dataset metrics remain the fourth view.
+The mapped classes occupy 2,583 Java files. The 250 unavailable CFG views are
+222 interfaces and 28 annotations with no executable methods.
 
-The preflight is saved in
-`outputs/promise/within_project/data_repair_preflight_seed43/`. It verifies
-eligibility without fitting models. The [repair report](../../MY_FOLDER/data_preparation_repair_results.md)
-records the before/after diagnostics. The [previous baseline](../training/baseline_results.md)
-used jEdit/Xalan rather than Camel/Velocity and is not a baseline for these inputs.
+## Coverage rules and limitations
+
+The source-coverage gate is 99% of eligible records per project. Camel has 18
+explicit scope exclusions: five package-info records and 13 third-party Commons
+Logging records absent from its supplied source. Their exact names, reasons and
+CSV hash are in `configs/promise_exclusions.json`. Raw coverage is still reported
+as 590/608 (97.04%); eligible coverage is 590/590 (100%). Changed CSV content or
+an excluded class becoming source-mappable requires policy review. Labels are
+not used to choose these exclusions.
+
+Lucene's generated `RemoteSearchable_Stub` and Velocity's ambiguous
+`EscapeReference` cannot be mapped. These two records count against eligible
+coverage; each project still exceeds 99%. Original CSV rows and labels are not
+rewritten. Successful source alignment does not independently validate the
+historical defect labels.
+
+Reference-resolution rates range from 99.57% to 100%. The six projects have 177
+unresolved references in total, including references to external classes.
+Resolution percentage is not a measurement of internal NDG edge completeness.
+NDGs are static dependencies; reflection and all dynamic dispatch targets are
+not captured. Camel and POI also have distinct classes with identical Metrics
+vectors but different labels; these are reported, not silently removed.
+
+## Outputs and readiness
+
+- `outputs/<dataset>/`: class mappings, cleaned metrics, exclusions and summaries.
+- `outputs/promise/`: combined CSV and preprocessing summary.
+- `outputs/promise/ast/`, `cfg/`, `ndg/`: graph indices, JSON, tensors,
+  vocabularies, extraction summaries and provenance.
+- `outputs/promise/quality/`: `data_quality.json`, `data_quality.md`,
+  `project_quality.csv` and `excluded_samples.csv`.
+
+Read the quality report and confirm `ready_for_training: true`. The evaluator
+checks audited artifact hashes and source fingerprints; stale inputs block
+training. If extraction changes, regenerate affected graphs and rerun the audit.
+After changing class mappings, regenerate every view.
+
+Before training, check project eligibility without fitting any neural model:
+
+```bash
+.venv/bin/python scripts/evaluate_ndg_within_project.py \
+  --preflight-only --require-all-projects --device cpu --seed 43 \
+  --output-dir outputs/promise/within_project/preflight_seed43
+```
+
+Use a fresh output directory. For the verified seed-43 inputs, all six projects
+are eligible. Scaling and imputation are fitted later using training rows only.

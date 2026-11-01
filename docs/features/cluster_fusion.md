@@ -1,214 +1,133 @@
-# Online cluster-routed fusion
+# Online cluster-routed attention fusion
 
-**Dataset update:** the completed scores below use the previous collection with
-jEdit/Xalan. Preparation now uses Camel/Velocity instead; its quality audit and
-seed-43 preflight passed, but baseline and cluster-fusion results for these
-updated inputs are not available yet.
+**Implementation:** `src/thesis_project/models/cluster_fusion.py`, integrated by
+`models/ndg_encoder.py`, `training/within_project.py` and
+`scripts/evaluate_ndg_within_project.py`.
 
-**Status: five paired seeds completed; no reliable overall improvement.**
-Across seeds 17, 29, 43, 71 and 101, mean macro F1 is 0.6721 with cluster routing
-versus 0.6779 for baseline; MCC is 0.4330 versus 0.4354. F1 improves in 3/5
-seeds, but larger losses outweigh gains. POI is the strongest positive project;
-Synapse seed 29 has a severe loss. See the
-[five-seed analysis](../../MY_FOLDER/cluster_fusion_multiseed_results.md).
-The original four-view model remains the reference. The earlier
-[seed-43-only gain](../../MY_FOLDER/cluster_fusion_seed43_results.md) was preliminary.
-Uniform routing was run only for seed 43.
-Community-context code and its optional Leiden dependencies have been removed.
-Historical reports and experiment outputs are preserved.
+## Purpose
 
-## Idea and flow
-
-Classes with similar combinations of AST, CFG, NDG and Metrics embeddings may
-benefit from similar fusion strategies. Use clusters to route classes to a small
-mixture of **fusion experts**. Each expert learns an attention distribution over
-the four views, while all experts share the existing projections and final MLP.
+Classes with similar four-view representations may benefit from similar fusion
+strategies. For each project separately, soft cluster memberships route each
+class to a mixture of compact attention experts. Each expert learns how to
+weight NDG, Metrics, AST and CFG for that class. The shared fusion projection
+then consumes the four weighted slots.
 
 ```text
-AST encoder -----+
-CFG encoder -----+--> four view projections --> online soft cluster membership
-NDG encoder -----+             |                            |
-Metrics MLP -----+             +--> expert 1 view attention -+
-                               +--> expert 2 view attention -+--> mixed view weights
-                               +--> expert 3 view attention -+          |
-                                                   weighted four-view fusion
-                                                             |
-                                                       defect prediction
+four embeddings -> independent projections -> shared attention scores
+                            |                         |
+                normalized routing vectors    three attention experts
+                            |                         |
+                   soft cluster memberships ---------+
+                                                      |
+                                               mixed view weights
+                                                      |
+                                      weighted-slot concatenation -> classifier
 ```
 
-The change is inside fusion. NDG node initialization and graph message passing
-follow the baseline. No dataset feature columns, community pooling, extra GNN,
-synthetic classes, or clustering auxiliary loss are introduced.
+The hypothesis is about useful fusion groups, not groups with pure defect
+labels. No new dataset columns or clustering auxiliary loss are introduced.
 
-## How clustering works
+## Initialization and normalization
 
-Each project has its own model and centroids. AST/CFG encoders are first trained
-as usual. Before the first NDG optimization step, initialize the router from
-**only training classes' four projected embeddings**, using K-means++ with 20
-starts, followed by up to 10 masked spherical clustering refinements.
-The initial NDG, Metrics and fusion projections are still untrained at that
-point; this is an initializer, not a claim that these are final representations.
+AST/CFG encoders are trained first and then frozen. Before the first NDG/fusion
+optimizer step, obtain the project's training classes' four projected vectors.
+The NDG and fusion projections are still untrained at this point; clustering
+starts from an initializer and follows their learning.
 
-Normalize every view vector independently to unit L2 norm. Each available view
-therefore has comparable weight in routing regardless of its original scale.
-Missing AST/CFG entries are masked, including when computing centroids and
-distances. Routing averages cosine similarity across views observed in both the
-class and centroid. It does not interpret a missing CFG as a valid zero vector.
+Normalize each available view independently to unit L2 norm. For K-means++
+initialization, concatenate zero-masked view blocks and divide by the square
+root of the number of available views. This equalizes total routing-vector norm.
+Use 20 restarts and the experiment seed, then refine assignments for up to ten
+iterations using the masked cosine geometry used by the actual router.
 
-The Euclidean K-means++ initializer uses zero-masked, normalized view blocks
-concatenated and divided by the square root of the number of observed views.
-The subsequent refinements and online updates use the actual masked cosine
-geometry. Each training source file has total weight one across its class rows.
+Unavailable views do not contribute to a class/centroid similarity or that
+view's centroid mean. Each source file has total fitting weight one across its
+class rows; files declaring more classes do not dominate centroid fitting.
 
-There are **three clusters/experts by default**, fixed before evaluating test
-results. `--fusion-clusters` changes that count explicitly. There is no automatic
-2-4 sweep or silhouette-based choice. Soft membership uses temperature 0.2:
+The default is **K=3**. It is fixed before test evaluation, not selected by
+Silhouette. The code does not sweep K=2, 3 and 4 automatically.
 
-```text
-s_ik = average cosine similarity of class i and centroid k over shared views
-q_ik = softmax_k(s_ik / temperature)
-```
+## Soft routing and fusion
 
-These memberships are distance-based routing weights, not calibrated posterior
-probabilities or estimates of a view's accuracy. Spherical K-means avoids
-estimating a high-dimensional covariance matrix for each small software group;
-this is a simplicity choice rather than an empirical superiority claim over GMM.
-
-After each NDG optimizer step, recompute training embeddings in evaluation mode.
-Assign each training class to its nearest centroid and update each observed
-centroid-view using a source-file-weighted mean and EMA momentum 0.8. Normalize
-the updated centroid again. Keep previous coordinates when no assigned training
-class observes that view. Cluster identities remain attached to their experts;
-there is no repeated K-means fit that arbitrarily permutes IDs.
-
-Centroids are non-parametric buffers, not optimizer parameters. Router inputs
-are detached, so clustering does not pull the encoders toward compact groups.
-The defect loss learns the view projections and expert attention. Clustering
-follows the changing representation using training data alone.
-
-## How clusters determine fusion
-
-For each expert `k` and available view `v`, learn an input-dependent attention
-score using a shared baseline gate plus a small expert-specific query and bias:
+For class `i`, cluster/expert `k`, and view `v`:
 
 ```text
+s_ik  = mean cosine similarity over views shared by class i and centroid k
+q_ik  = softmax_k(s_ik / temperature)
 a_ikv = softmax_v(shared_gate(z_iv)
                  + dot(query_kv, LayerNorm(z_iv)) / sqrt(width) + bias_kv)
 w_iv  = sum_k(q_ik * a_ikv)
 f_i   = shared_fusion_MLP(concat_v(w_iv * z_iv))
 ```
 
-Each expert can favor different views for different classes; its output is not
-just a fixed four-number lookup table. Both expert weights and final view
-weights sum to one across available views. Unavailable views receive zero.
-The ordinary gate provides shared statistical support while cluster membership
-controls which specialized weighting strategies contribute to a class.
+`z` is the projected view including its learned view identity. Missing views
+receive exactly zero attention. Expert attention and final view weights each
+sum to one across available views. Each expert's scores are input-dependent,
+not a fixed four-number table. Memberships are distance-based weights, not
+calibrated probabilities of a view being correct.
 
-At width 128 and K=3, only **1,548 trainable parameters** are added. There are
-also 1,536 centroid coordinates stored as buffers. Expert queries start with
-small nonzero differences, so gradients and routing effects can operate from
-the first training epoch. There is no delayed clustering phase or near-zero
-residual gate. Shared parameter initialization and the classifier RNG state
-are preserved relative to the baseline for matched seeds.
+At width 128 and K=3, the router adds 1,548 trainable query/bias parameters and
+stores 1,536 centroid coordinates as buffers. Shared projections and output
+layers are retained. Optional router initialization preserves the random state
+used to initialize shared parameters and the classifier for a matched seed.
 
-## Relation to research and earlier experiments
+## Online updates and training boundary
 
-The design is an adaptation, not a reproduction or a claim of proven novelty:
+After every optimizer step, recompute projected training embeddings in evaluation
+mode. Assign each training class to its nearest centroid and compute source-file-
+weighted means per available view. Update centroid vectors with momentum 0.8,
+then renormalize. Keep the previous vector for a view with no observed assigned
+training members. Centroid IDs stay attached to their experts.
 
-- [FuseMoE, NeurIPS 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/7d62a85ebfed2f680eb5544beae93191-Abstract-Conference.html)
-  supports mixture-of-experts multimodal fusion and missing modalities. We use
-  small attention experts rather than its larger Transformer architecture.
-- [Routers Learn the Geometry of Their Experts, 2026 preprint](https://arxiv.org/abs/2605.12476)
-  studies an online K-means cosine router in language-model MoE. It motivates
-  non-parametric centroid updates; its language-model results are not evidence
-  for prediction improvements in software datasets.
-- [Mishra and Rathore, Software Quality Journal 2023](https://link.springer.com/article/10.1007/s11219-023-09640-6)
-  studies cluster-based MoE in SDP. This establishes related prior work, not
-  novelty for simply combining clustering and defect prediction.
-- [Improved Multimodal Fusion for Small Datasets, ISBI 2023](https://arxiv.org/abs/2304.00379)
-  discusses overfitting risks from expressive fusion layers. This motivates
-  sharing the large projection/MLP rather than creating one full model per cluster.
-- [Official KMeans API](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html)
-  documents K-means++ initialization, restart count, and sample weights.
+Routing vectors are detached and centroid updates use no gradients. The ordinary
+training defect loss learns encoders/projections and expert attention. Centroids
+are updated from training rows only; validation/test rows are never direct
+fitting observations. The underlying NDG is transductive, so held-out unlabeled
+features may still influence training-node embeddings through graph edges.
 
-The historical [cluster-guided fusion experiment](../../MY_FOLDER/cluster_guided_fusion_results.md)
-belongs to the same general family. It used a one-time, silhouette-selected
-partition after five warmup epochs and adjusted a gate with cluster priors.
-Here centroids track training representations, expert attention depends on each
-class's view vectors, and the cluster-based mechanism is present from epoch 1.
-The difference is substantial operationally, but it is not an unrelated research
-idea. It may still fail if these groups do not require different view weighting.
+Validation loss selects the complete checkpoint, including centroid buffers.
+Validation F1 selects the threshold. Inference uses those saved centroids without
+refitting. AST and CFG encoders remain frozen throughout NDG/fusion training.
 
-Potential research value lies in testing this compact, missing-view-aware,
-source-file-weighted routing mechanism for four-view within-project SDP.
-Consistent gains and controls are needed before making a contribution claim.
+## Run and settings
 
-## Training and controls
-
-Source-file grouped splits, training-only feature scaling, weighted BCE,
-validation-loss checkpoint selection, validation-F1 threshold selection and
-macro project reporting remain the evaluation protocol. AST/CFG stay frozen
-during NDG/fusion training. The base NDG remains transductive: held-out unlabeled
-graph features can affect training-node embeddings through message passing,
-but validation/test rows are never direct centroid-fitting observations.
-
-The optional **uniform routing control** has the same expert parameters and
-initialization, but replaces effective memberships by `1/K` for fusion. It tests
-whether geometry-based routing helps beyond averaging the same experts. Equal
-parameter counts do not make all functional capacities identical. An optional
-K=1 run tests a single attention expert. Do not claim clustering benefit from
-improvements that are equally present in the uniform-routing control.
-
-Keep K=3 and the default temperature/momentum for the first experiment. Later
-K=2 or K=4 sensitivity checks should be declared and judged using validation,
-not selected after reading test scores. Inspect effective cluster usage: empty
-or nearly unused clusters and near-uniform memberships are possible. There is
-no artificial uniform-load loss forcing equally sized software groups.
-
-## Run
-
-Use the existing prepared graphs and environment; no new dependency installation
-or preprocessing is required. Train the new model from the existing graphs:
+After [preparation](../pipeline/data_preparation.md):
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --fusion cluster --fusion-clusters 3 --no-ndg-structural-features \
+  --fusion cluster --fusion-clusters 3 --fusion-routing cluster \
   --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/six_project_cluster_fusion_seed43
+  --output-dir outputs/promise/within_project/cluster_seed43
 ```
 
-Optional matched control:
+Defaults: `--fusion-temperature 0.2`, `--fusion-momentum 0.8`. Use a fresh output
+directory. `--fusion gated` selects the baseline. An optional diagnostic control,
+`--fusion cluster --fusion-routing uniform`, averages the same experts with
+`1/K` routes; it is implemented but was not part of the reported comparison.
+Changing K or temperature requires a declared validation-based selection plan,
+not choosing the best test result.
 
-```bash
-.venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --fusion cluster --fusion-clusters 3 --fusion-routing uniform \
-  --no-ndg-structural-features --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/six_project_uniform_fusion_seed43
-```
+## Diagnostics
 
-`--fusion gated` is the default ordinary four-view baseline. Reuse the completed
-`six_project_clean_four_view_seed43` if input hashes, source splits, environment
-and training settings match. Existing output directories cannot be overwritten.
-`--preflight-only` audits input readiness and split support without training;
-it cannot fit representation clusters before upstream encoders are available.
+Each project saves these files in addition to the ordinary model outputs:
 
-## Read the output
-
-The usual `within_project_summary.json` holds equal-project macro results under
-`model_macro_project_metrics`. Each project also saves:
-
-| File | What to inspect |
+| File | Contents |
 | --- | --- |
-| `fusion_summary.json` | Initial training silhouette, initial/final cluster counts, soft mass, entropy, parameter count, and change from the shared attention gate. |
-| `fusion_profiles.csv` | For each cluster and split, member counts and mean NDG/Metrics/AST/CFG expert and final weights. No defect-label-based rankings are generated. |
-| `fusion_assignments.csv` | Class/source identities, split, dominant geometric cluster, confidence, entropy, and final four weights. |
-| `fusion_routing.npz` | Full soft memberships, effective routes, per-expert attention, final attention, masks and aligned names. |
-| `ndg_selection_history.csv` | Loss history plus training routing entropy, active hard clusters and source-file-weighted soft mass. |
-| `ndg_encoder.pt` | Exact selected centroids, masks and expert weights for replay without refitting clusters. |
+| `fusion_summary.json` | Initial training Silhouette/counts, selected training cluster counts, soft mass, entropy, parameter count and attention change from the same model's shared gate. |
+| `fusion_assignments.csv` | Class/source identities, split, dominant cluster, membership confidence/entropy and final four view weights. |
+| `fusion_profiles.csv` | Counts, mean soft route and expert/member view weights for each split and cluster. |
+| `fusion_routing.npz` | Aligned memberships, effective routes, expert view weights, final weights and masks. |
+| `ndg_selection_history.csv` | Losses, active cluster count, training routing entropy and source-file-weighted soft mass per epoch. |
+| `ndg_encoder.pt` | Selected centroid buffers, expert/model parameters and inputs for replay. |
 
-Silhouette is a training-only geometry diagnostic on zero-masked concatenated
-descriptors, not the exact masked routing distance and not a measure of defect
-prediction gain. It does not select K. Training/validation/test profile counts
-describe groups; comparing their F1 without accounting for label composition
-would not establish a causal effect of fusion weights. The five-seed comparison
-is complete and recorded above; no subsequent stabilization experiment has run.
+The saved Silhouette is **initial**, training-only cosine Silhouette on
+zero-masked concatenated descriptors. It differs from the exact masked routing
+distance and does not measure final defect-prediction quality. Cluster IDs are
+local to a project/run; cluster 0 is not a universal software category.
+
+In the [seed-43 experiment](../../experiments/seed43_baseline_vs_cluster.md),
+all three clusters remained active in every project, and cluster fusion improved
+macro F1 from 0.6716 to 0.6963. This supports further evaluation of the complete
+fusion method. It does not establish robustness or isolate clustering's benefit
+from the additional expert parameters. Attention patterns are descriptive,
+not causal explanations or proof of research novelty.

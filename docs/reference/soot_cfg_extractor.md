@@ -1,4 +1,4 @@
-# 05 — Soot CFG Backend
+# Soot CFG backend
 
 **Implementation:** `scripts/soot_cfg_extractor.java`
 

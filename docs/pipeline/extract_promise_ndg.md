@@ -37,10 +37,11 @@ relation/feature vocabularies, and a summary. The graph index records
 `resolution=javaparser_symbol_solver`. Any source fingerprint mismatch or
 missing mapped class stops extraction.
 
-The current collection has six NDGs with 2,979 nodes and 22,644 typed edges.
-There are 157 unresolved source references across the six projects, recorded
-for inspection. No dependency edge is guessed for them. The graphs are
-prepared inputs; the NDG encoder is trained in the baseline experiment. See
-the [preparation report](data_preparation.md).
+The current collection has six NDGs with 2,600 labeled class nodes and 18,971
+forward typed edges. There are 177 unresolved source references across the six
+projects, recorded for inspection; they include external references. No edge is
+guessed for an unresolved declaration. The model adds separately typed inverse
+edges for message passing. These are prepared graph inputs; training is performed
+by the evaluator. See the [preparation report](data_preparation.md).
 
 [JavaParser Symbol Solver](https://github.com/javaparser/javaparser/tree/master/javaparser-symbol-solver-core)
