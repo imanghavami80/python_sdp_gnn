@@ -14,6 +14,32 @@ from java_source import sha256
 from preprocess_promise import METRIC_COLUMNS
 
 
+EXCLUSION_POLICY = Path(__file__).resolve().parents[1] / "configs/promise_exclusions.json"
+
+
+def approved_exclusions(name, group, metadata, policy):
+    """Apply explicit, CSV-bound scope exclusions without hiding mapping failures."""
+    spec = policy.get(name)
+    if spec is None:
+        return {}
+    if spec['csv_sha256'] != metadata['csv_sha256'] or sha256(Path(metadata['csv_path'])) != spec['csv_sha256']:
+        raise ValueError(f'{name}: exclusion policy does not match the original CSV')
+    entries = spec['samples']
+    names = [entry['name'] for entry in entries]
+    if len(names) != len(set(names)) or not set(names) <= set(group.name):
+        raise ValueError(f'{name}: exclusion policy contains duplicate or unknown samples')
+    selected = group[group.name.isin(names)]
+    if selected.source_path.notna().any():
+        raise ValueError(f'{name}: an approved exclusion now maps to source; review the policy')
+    for entry in entries:
+        valid = (entry['reason'] == 'package_metadata' and entry['name'].endswith('.package-info')
+                 or entry['reason'] == 'third_party_dependency'
+                 and entry['name'].startswith('org.apache.commons.logging.'))
+        if not valid or not entry.get('evidence'):
+            raise ValueError(f'{name}: unsupported or undocumented scope exclusion')
+    return {entry['name']: entry['reason'] for entry in entries}
+
+
 def audit(output_root: Path, min_coverage: float = .99) -> dict:
     root = output_root / "promise"
     frame = pd.read_csv(root / "promise_preprocessed_log1p.csv")
@@ -23,12 +49,18 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
     ndg = pd.read_csv(root / "ndg/graph_index.csv")
     unavailable = pd.read_csv(root / "cfg/unavailable_views.csv")
     errors, warnings, rows = [], [], []
+    policy = json.loads(EXCLUSION_POLICY.read_text()) if EXCLUSION_POLICY.exists() else {}
+    exclusion_reasons = {}
     if frame.duplicated(["dataset_name", "name"]).any():
         errors.append("Duplicate prediction-unit identifiers")
     for name, group in frame.groupby("dataset_name", sort=True):
         mapped = group[group.source_path.notna()].copy()
         expected = set(mapped.name)
         metadata = next(p for p in preprocessing["project_summaries"] if p["dataset_name"] == name)
+        approved = approved_exclusions(name, group, metadata, policy)
+        exclusion_reasons.update({(name, sample): reason for sample, reason in approved.items()})
+        eligible_count = len(group) - len(approved)
+        eligible_coverage = len(mapped) / eligible_count if eligible_count else 0.
         analysis = json.loads(Path(metadata["source_analysis_file"]).read_text())
         files = {f["path"]: f for f in analysis["files"]}
         for path, source in mapped.groupby("source_path"):
@@ -38,8 +70,8 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
                 errors.append(f"{name}: source did not parse strictly: {path}")
         if not np.isfinite(mapped[METRIC_COLUMNS].to_numpy()).all():
             errors.append(f"{name}: non-finite metrics")
-        if len(mapped) / len(group) < min_coverage:
-            errors.append(f"{name}: source coverage below {min_coverage:.1%}")
+        if eligible_coverage < min_coverage:
+            errors.append(f"{name}: eligible source coverage below {min_coverage:.1%}")
         if mapped.bug.nunique() != 2:
             errors.append(f"{name}: both label classes required")
         labels = mapped.set_index("name").bug.to_dict()
@@ -98,6 +130,8 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
         class_counts = mapped.bug.value_counts().to_dict()
         row = dict(project=name, original_classes=len(group), mapped_classes=len(mapped),
                    source_coverage=len(mapped)/len(group), unique_java_files=mapped.source_path.nunique(),
+                   eligible_classes=eligible_count, documented_excluded_classes=len(approved),
+                   eligible_source_coverage=eligible_coverage,
                    clean_classes=int(class_counts.get(0, 0)), defective_classes=int(class_counts.get(1, 0)),
                    defective_fraction=float(mapped.bug.mean()), ast_graphs=len(ast_names), cfg_graphs=len(cfg_names),
                    cfg_unavailable_no_executable_code=len(no_code), ndg_nodes=len(nodes), ndg_edges=len(graph["edges"]),
@@ -115,6 +149,8 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
         if json.loads((root / directory / filename).read_text()):
             errors.append(f"{directory}/{filename} is nonempty")
     fingerprint_paths = [root / "promise_preprocessed_log1p.csv", root / "promise_preprocess_summary.json"]
+    if EXCLUSION_POLICY.exists():
+        fingerprint_paths.append(EXCLUSION_POLICY)
     for view in ("ast", "cfg", "ndg"):
         fingerprint_paths += [root / view / "graph_index.csv", *sorted((root / view).glob("*vocab.json"))]
         if (root / view / "feature_names.json").exists():
@@ -122,10 +158,14 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
     result = dict(ready_for_training=not errors, prediction_unit="PROMISE_class",
                   input_sha256={str(p.resolve()): sha256(p) for p in fingerprint_paths},
                   min_source_coverage=min_coverage, projects=rows, errors=errors, warnings=warnings)
+    result['documented_exclusion_policy'] = policy
     destination = root / "quality"
     destination.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(destination / "project_quality.csv", index=False)
-    frame[frame.source_path.isna()].to_csv(destination / "excluded_samples.csv", index=False)
+    excluded = frame[frame.source_path.isna()].copy()
+    excluded['exclusion_reason'] = [exclusion_reasons.get((r.dataset_name, r.name),
+                                  f'unresolved_mapping:{r.match_strategy}') for r in excluded.itertuples(index=False)]
+    excluded.to_csv(destination / "excluded_samples.csv", index=False)
     (destination / "data_quality.json").write_text(json.dumps(result, indent=2))
     lines = ["# Dataset preparation audit", "", f"Ready for training: **{not errors}**.", "",
              "Counts refer to labeled Java classes. Classes sharing a source file must stay in the same evaluation split.", "",
@@ -134,6 +174,12 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
     for r in rows:
         lines.append(f"| {r['project']} | {r['mapped_classes']}/{r['original_classes']} | {r['defective_classes']}/{r['clean_classes']} | {r['ast_graphs']} | {r['cfg_graphs']} | {r['cfg_unavailable_no_executable_code']} | {r['ndg_edges']} |")
     lines += ["", "No executable code means a verified class with zero concrete bytecode methods, not an extraction failure. Its CFG view is masked.",
+              "", "Coverage gate: at least 99% of eligible samples by default. Raw coverage remains reported. Only explicit CSV-bound scope exclusions are removed from the eligible denominator; other mapping failures still count against coverage.",
+              "", "| Project | Eligible classes | Documented scope exclusions | Mapped/eligible coverage |",
+              "|---|---:|---:|---:|"]
+    for r in rows:
+        lines.append(f"| {r['project']} | {r['eligible_classes']} | {r['documented_excluded_classes']} | {r['eligible_source_coverage']:.2%} |")
+    lines += [
               "", "Unmapped classes are listed in `excluded_samples.csv`. Missing labels are rejected. Metrics use log1p; fitted scaling belongs inside training splits.",
               "", "Source hashes, parsed declarations, class member checks and graph alignment are verified. These checks cannot independently establish the correctness of historical defect labels.",
               "", "## Diagnostics", ""] + ["- " + w for w in errors + warnings]

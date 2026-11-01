@@ -193,9 +193,10 @@ def sha256_file(path: Path) -> str:
 def ensure_official_release_bytecode(
     dataset_name: str,
     cache_dir: Path,
+    specification: dict | None = None,
 ) -> tuple[list[Path], str]:
     """Return checksum-verified exact-release JARs for known incomplete builds."""
-    spec = OFFICIAL_RELEASE_BYTECODE.get(dataset_name)
+    spec = OFFICIAL_RELEASE_BYTECODE.get(dataset_name) if specification is None else specification
     if spec is None:
         return [], "not_configured"
 

@@ -1,0 +1,98 @@
+{
+  "camel-1.2": {
+    "csv_sha256": "0ca75825d6c72d02750b577ee1905404fe49b32c5e7f457cb5d00b54b4a65f05",
+    "basis": "Scope is source-declared Camel classes. Keep the original CSV and all raw exclusions; do not manufacture third-party sources or class ASTs for package-info.",
+    "samples": [
+      {
+        "name": "org.apache.camel.model.config.package-info",
+        "reason": "package_metadata",
+        "evidence": "Package-level documentation/annotations; no declared class for the AST/CFG prediction unit."
+      },
+      {
+        "name": "org.apache.camel.model.dataformat.package-info",
+        "reason": "package_metadata",
+        "evidence": "Package-level documentation/annotations; no declared class for the AST/CFG prediction unit."
+      },
+      {
+        "name": "org.apache.camel.model.language.package-info",
+        "reason": "package_metadata",
+        "evidence": "Package-level documentation/annotations; no declared class for the AST/CFG prediction unit."
+      },
+      {
+        "name": "org.apache.camel.model.package-info",
+        "reason": "package_metadata",
+        "evidence": "Package-level documentation/annotations; no declared class for the AST/CFG prediction unit."
+      },
+      {
+        "name": "org.apache.camel.spring.package-info",
+        "reason": "package_metadata",
+        "evidence": "Package-level documentation/annotations; no declared class for the AST/CFG prediction unit."
+      },
+      {
+        "name": "org.apache.commons.logging.Log",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.LogConfigurationException",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.LogFactory",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.LogSource",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.AvalonLogger",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.Jdk14Logger",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.Log4JCategoryLog",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.Log4JLogger",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.Log4jFactory",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.LogFactoryImpl",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.LogKitLogger",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.NoOpLog",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      },
+      {
+        "name": "org.apache.commons.logging.impl.SimpleLog",
+        "reason": "third_party_dependency",
+        "evidence": "Commons Logging is a separate dependency declared in Camel 1.2.0 POMs and distributed as commons-logging-1.0.4.jar; this name is not declared in the supplied Camel source tree."
+      }
+    ]
+  }
+}

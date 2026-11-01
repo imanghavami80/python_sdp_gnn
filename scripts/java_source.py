@@ -68,7 +68,8 @@ def ensure_tools() -> str:
 
 def project_dependencies(dataset_name: str) -> list[Path]:
     manifest = ROOT / "configs/java_dependencies.json"
-    specifications = json.loads(manifest.read_text()).get(dataset_name, {}).get("jars", []) if manifest.exists() else []
+    project = json.loads(manifest.read_text()).get(dataset_name, {}) if manifest.exists() else {}
+    specifications = project.get("jars", [])
     jars = []
     for item in specifications:
         path = CACHE / "project_libs" / dataset_name / Path(item["artifact"]).name
@@ -84,6 +85,13 @@ def project_dependencies(dataset_name: str) -> list[Path]:
             finally:
                 temporary.unlink(missing_ok=True)
         jars.append(path)
+    if project.get('archives'):
+        from extract_promise_cfg import ensure_official_release_bytecode
+        for archive in project['archives']:
+            archived_jars, _ = ensure_official_release_bytecode(
+                archive['name'], CACHE / 'project_libs' / dataset_name / 'archives',
+                specification=archive)
+            jars.extend(archived_jars)
     return jars
 
 

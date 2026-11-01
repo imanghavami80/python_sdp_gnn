@@ -1,5 +1,10 @@
 # Improving the four-view baseline
 
+**Current inputs changed:** Camel/Velocity replace jEdit/Xalan. Preparation and
+seed-43 preflight passed, but a new matched baseline is pending. Completed scores
+discussed below refer to the previous collection; see the
+[preparation repair report](../../MY_FOLDER/data_preparation_repair_results.md).
+
 The [current baseline](../training/baseline_results.md) uses the six prepared
 projects, seed 43 and no clustering or optional NDG structural features.
 **All six projects completed:** macro F1 0.6965, MCC 0.4611 and PR AUC 0.7961.

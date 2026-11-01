@@ -63,5 +63,321 @@
         "sha256": "bf1f065efd6e3d5cb964db4130815752015873338999d23dcafc2dbc89fc7d9b"
       }
     ]
+  },
+  "camel-1.2": {
+    "basis": "Exact dependency versions declared by the supplied source POMs; Camel uses JAXB implementation 2.0.3, the highest explicitly declared implementation version. Official release JARs are loaded separately. Transitive MINA Core 1.0.2 and backport-util-concurrent 2.2 follow the published mina-java5/core POMs; slf4j-api 1.3.0 follows the explicit Camel parent override.",
+    "jars": [
+      {
+        "artifact": "com/sun/xml/bind/jaxb-impl/2.0.3/jaxb-impl-2.0.3.jar",
+        "sha256": "f71c2eb69518e01f26a43682a3faeb5f29829c89056c1b86e27af638ee03aa34"
+      },
+      {
+        "artifact": "commons-io/commons-io/1.3.1/commons-io-1.3.1.jar",
+        "sha256": "3307319ddc221f1b23e8a1445aef10d2d2308e0ec46977b3f17cbb15c0ef335b"
+      },
+      {
+        "artifact": "commons-logging/commons-logging-api/1.0.4/commons-logging-api-1.0.4.jar",
+        "sha256": "e168814e138fd3c00ba5e6dd4db0cf64896dfaa0f3a890d0d66652088fd01816"
+      },
+      {
+        "artifact": "commons-net/commons-net/1.4.1/commons-net-1.4.1.jar",
+        "sha256": "05a3611dedf90d0ab3e8ed83dec4ee49200148c09425437eb9348562fde7d83c"
+      },
+      {
+        "artifact": "de/odysseus/juel/juel/2.1.0/juel-2.1.0.jar",
+        "sha256": "96f06175ea4f22491fd0be41d7da80d910f70699bbb16a19ea1db850c8533469"
+      },
+      {
+        "artifact": "javax/mail/mail/1.4/mail-1.4.jar",
+        "sha256": "96868f82264ebd9b7d41f04d78cbe87ab75d68a7bbf8edfb82416aabe9b54b6c"
+      },
+      {
+        "artifact": "javax/persistence/persistence-api/1.0/persistence-api-1.0.jar",
+        "sha256": "893c691a04a8722c165e3d5dfc94dfd6c1b07b283ab54c6b0d23a3bd3e75a121"
+      },
+      {
+        "artifact": "javax/xml/jaxb-api/2.0/jaxb-api-2.0.jar",
+        "sha256": "b096c3900c58c281395038ff2c0cb8edc3157737f8b1b0f57ee8463d39f15dca"
+      },
+      {
+        "artifact": "jivesoftware/smack/2.2.1/smack-2.2.1.jar",
+        "sha256": "8f1df96c93369774cae49c24294df1691dcc5ddc499c9896c6639bc0da0f0797"
+      },
+      {
+        "artifact": "jivesoftware/smackx/2.2.1/smackx-2.2.1.jar",
+        "sha256": "1f6b98c5a58e4dc08d0ccc7631b2dceadf4463c271352b510ee1ea6ed9237f98"
+      },
+      {
+        "artifact": "jsch/jsch/0.1.29/jsch-0.1.29.jar",
+        "sha256": "6997a4f5d6013dfc1af883a571fb9dc9774620e52fd2fa6a29dfbf118f969e4b"
+      },
+      {
+        "artifact": "ognl/ognl/2.6.9/ognl-2.6.9.jar",
+        "sha256": "4d80ca195e46590604a969314edd317b67f65f1dc87518de54326fc341823b76"
+      },
+      {
+        "artifact": "org/apache/geronimo/specs/geronimo-jms_1.1_spec/1.0/geronimo-jms_1.1_spec-1.0.jar",
+        "sha256": "293180afed47a7276b2180cd37baf2c89d41452b982d8b9b11fb0271303e1bc1"
+      },
+      {
+        "artifact": "org/apache/ibatis/ibatis-sqlmap/2.3.0/ibatis-sqlmap-2.3.0.jar",
+        "sha256": "4c2168df9fde991cc2704699a3afbef56988ccd93dd304c8c87b6f675fb982c9"
+      },
+      {
+        "artifact": "org/apache/mina/mina-java5/1.0.2/mina-java5-1.0.2.jar",
+        "sha256": "401822d634f5369ee11edfd7211ed3c94b828ec2a83adde13d36cf1b932e9114"
+      },
+      {
+        "artifact": "org/python/jython/2.2-rc3/jython-2.2-rc3.jar",
+        "sha256": "0bfb545876adce9b2ed26763b2cd9f61a0f598c17017c55c5e331a5a2bb70149"
+      },
+      {
+        "artifact": "org/schwering/irclib/1.10/irclib-1.10.jar",
+        "sha256": "e97517e6b0c901143b1c3927270a2ed8291ae4ad13bd9138aec83b6222e9613b"
+      },
+      {
+        "artifact": "org/slf4j/slf4j-simple/1.3.0/slf4j-simple-1.3.0.jar",
+        "sha256": "fccc347decd4f4835b6d3056b9691ccc7ef912e87a4a85b7c4eeb2b32230d7d9"
+      },
+      {
+        "artifact": "org/springframework/spring-beans/2.0.6/spring-beans-2.0.6.jar",
+        "sha256": "63544062fe7cf8166a422753f52dad709fbdfb2bf66ec0ee8b62e7d90fea7528"
+      },
+      {
+        "artifact": "org/springframework/spring-context/2.0.6/spring-context-2.0.6.jar",
+        "sha256": "75c7a139aeaf5a16c02ed1b44d5bad6a3dcfca7924cfe1e1c51983b4b5696e4b"
+      },
+      {
+        "artifact": "org/springframework/spring-core/2.0.6/spring-core-2.0.6.jar",
+        "sha256": "9e2100333076dc869b81a961c0aeffd7c9f1ed37645232ffe6a17a081de094b6"
+      },
+      {
+        "artifact": "org/springframework/spring/2.0.6/spring-2.0.6.jar",
+        "sha256": "63d502fc986ac7824741221d80183d1459869d49a2a800f94aed56367f5cead2"
+      },
+      {
+        "artifact": "quartz/quartz/1.5.2/quartz-1.5.2.jar",
+        "sha256": "3ebd426b39d43068d7b11b165f4794804f06c7eeaa84c1a3803df106cfedd347"
+      },
+      {
+        "artifact": "thaiopensource/jing/20030619/jing-20030619.jar",
+        "sha256": "600acd9ebd37dd46e3a006bc6e748d68dfeb31cbf4881a84d06e6dc5cc5eed26"
+      },
+      {
+        "artifact": "velocity/velocity/1.4/velocity-1.4.jar",
+        "sha256": "ff9ea1a3ad582e58a40a7bf744661101aa1c1dcb9f4de6a64722ff5d09380853"
+      },
+      {
+        "artifact": "org/slf4j/slf4j-api/1.3.0/slf4j-api-1.3.0.jar",
+        "sha256": "a263d5ad984fe313a3ae550b52ebff36ae4f8a2c6292f755a771ca749186e5a2"
+      },
+      {
+        "artifact": "org/apache/mina/mina-core/1.0.2/mina-core-1.0.2.jar",
+        "sha256": "3f6d602d1e290b4a40ca650391d0edde1eb591594f191facbb35bb47e4de93e7"
+      },
+      {
+        "artifact": "backport-util-concurrent/backport-util-concurrent/2.2/backport-util-concurrent-2.2.jar",
+        "sha256": "0e7e885786c6da668ff3ca98be810111fa565e698f70ce9238b08ecb131eb54b"
+      }
+    ],
+    "archives": [
+      {
+        "name": "cxf-2.0.2-incubator",
+        "url": "https://archive.apache.org/dist/incubator/cxf/2.0.2-incubator/apache-cxf-2.0.2-incubator.tar.gz",
+        "archive_sha256": "0954297d70d41594e4f1f0ec3aa495d2ab63ce2e3e79f2d87ad0e31bf18cf725",
+        "basis": "Camel source POM cxf-version=2.0.2-incubator; use the official CXF aggregate and its bundled dependency JARs. Explicit Camel versions and application release JARs have classpath priority.",
+        "members": [
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/XmlSchema-1.2.jar",
+            "sha256": "d401f75f8c9752282de1cb11c0cbb3170e8baa078942e7245135ede611efe13d"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/aopalliance-1.0.jar",
+            "sha256": "0addec670fedcd3f113c5c8091d783280d23f75e3acb841b61a9cdb079376a08"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/commons-lang-2.1.jar",
+            "sha256": "2ded7343dc8e57decd5e6302337139be020fdd885a2935925e8d575975e480b9"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/cxf-2.0.2-incubator.jar",
+            "sha256": "09fa407081841c13ee4a17fa2cdc3482cca5bbba38967c957035bd5cd26ca3a0"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/geronimo-activation_1.1_spec-1.0-M1.jar",
+            "sha256": "fb923278ed494d2be4898bcbebe3213ea9c95c9bccf93ccd7b55ea80e9659f68"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/geronimo-annotation_1.0_spec-1.1.jar",
+            "sha256": "a9a491740df45bdd7a05fd874a83bb539ff58878668f6038979b61ba0eb79b7a"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/geronimo-servlet_2.5_spec-1.1-M1.jar",
+            "sha256": "7d6cf2a96e1ce55d1f1d52b10d0ae7f1ea9d7a4ba40ee91e23e10f292db5e92a"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/geronimo-ws-metadata_2.0_spec-1.1.1.jar",
+            "sha256": "d897c1eb543fa2015d3f8a0a9aacb7504c2a82568ca762645132a0255f36d459"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jaxb-xjc-2.0.jar",
+            "sha256": "f3cb5c284a1826fdef05112700bdc5b50f886ac722663f1ae94db9f5e8d3768e"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jaxen-1.1.jar",
+            "sha256": "496755798224b0c8f0c4471177852f1bef296a524a2df7765ef9df5054e5ae9f"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jaxws-api-2.0.jar",
+            "sha256": "1aa697b52a06683d0990886ea1d60a0c8fb4e66c270854b2bf0af63e4b45b701"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jdom-1.0.jar",
+            "sha256": "3b23bc3979aec14a952a12aafc483010dc57579775f2ffcacef5256a90eeda02"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jettison-1.0-RC2.jar",
+            "sha256": "e2310a5c2039659e386d7cb5f1b117174624bfef324a64a6fcb0602c032282cd"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jetty-6.1.5.jar",
+            "sha256": "c89fabce20efd377b3b5d8ce3cc0ae4754cc34ad1b298eb4dcc863bacc07297d"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jetty-util-6.1.5.jar",
+            "sha256": "525974dd21b2c7edc4218d3458d1f4e73c1a029fe84f770342cd50a3407445b5"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/jra-1.0-alpha-4.jar",
+            "sha256": "7295836880fa08b0ee1672fdd6418b859664450e83ea897ae7a18d33dfbae2e5"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/js-1.6R5.jar",
+            "sha256": "fd4d33d107c106a9e6d1b534d67e9c9964169438a849ad1d6f1a7499dd3948e6"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/neethi-2.0.2.jar",
+            "sha256": "9f6816ec58a49e1d6ad22321a98ef659274d3663edd1f81ef9d987b0c2430802"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/saaj-api-1.3.jar",
+            "sha256": "d36278c49c50f1fe41c264414a1f572a6578d544b8ca89053597ecb9ca87f63e"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/saaj-impl-1.3.jar",
+            "sha256": "a687b6d8cc9c41286dd15d74f5556a5921291eede58e3b6bd25d26b24e74a10e"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/servlet-api-2.5-6.1.5.jar",
+            "sha256": "28e3be9d373d2d82b3f6865a653820f73e83df7fef1ebab71fb3b62b61b3b6df"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/stax-api-1.0.1.jar",
+            "sha256": "d1968436fc216c901fb9b82c7e878b50fd1d30091676da95b2edd3a9c0ccf92e"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/stax-utils-20060502.jar",
+            "sha256": "ecafb82b24e0960a2ca360a91101c49d59ecd6b597a05e6150e0d2697b3547af"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/wsdl4j-1.6.1.jar",
+            "sha256": "0d712ccfd0f0edbf9b0e6793c9562d8c2037bfd8878e9d46f476a68d6f83c11e"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/wss4j-1.5.1.jar",
+            "sha256": "522a8cc5b2f0384db4ad7aef157c1e957c0af98b5a3a60023ce30009dedd0858"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/wstx-asl-3.2.1.jar",
+            "sha256": "94cb553492124ce4c395d878a48071a010979bf7e54fcbff5020b6ec0f01fa2e"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/xalan-2.7.0.jar",
+            "sha256": "bf1f065efd6e3d5cb964db4130815752015873338999d23dcafc2dbc89fc7d9b"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/xbean-2.2.0.jar",
+            "sha256": "902ac7199cab60a170d66cb0fc5394976cb1dc524d7b99a1c80e2bd87bef0c4c"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/xml-apis-1.3.02.jar",
+            "sha256": "b98a1c64cfbb92b591570d3d300f8a491ceb61b37bff347b386fe1ea604c6fb1"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/xml-resolver-1.2.jar",
+            "sha256": "47dcde8986019314ef78ae7280a94973a21d2ed95075a40a000b42da956429e1"
+          },
+          {
+            "path": "apache-cxf-2.0.2-incubator/lib/xmlsec-1.3.0.jar",
+            "sha256": "9d427c385a0666340d9afcffe184543386a5ee4067e2fb51e36f41725d1639f5"
+          }
+        ]
+      },
+      {
+        "name": "josql-1.5",
+        "url": "https://archive.apache.org/dist/activemq/activemq-apollo/1.7.1/apache-apollo-1.7.1-unix-distro.tar.gz",
+        "archive_sha256": "74577339a1843995a5128d14c68b21fb8f229d80d8ce1341dd3134f250ab689d",
+        "basis": "Only JoSQL 1.5 and GentlyWeb Utils 1.5, the versions declared by Camel 1.2.0. These unchanged third-party artifacts are redistributed by the archived Apache Apollo release; no Apollo classes are loaded.",
+        "members": [
+          {
+            "path": "apache-apollo-1.7.1/lib/josql-1.5.jar",
+            "sha256": "9992495d96d616e9097ed0d9c6857040af49e758502cd597bc5ba637d85a65fe"
+          },
+          {
+            "path": "apache-apollo-1.7.1/lib/gentlyweb-utils-1.5.jar",
+            "sha256": "03b567288bae88661ea5e3f7fd31d536abb093777265fb6db7eb1c0199f5bf04"
+          }
+        ]
+      }
+    ]
+  },
+  "velocity-1.6": {
+    "basis": "Exact dependencies from the supplied Velocity 1.6.1 POM, plus xml-apis 1.0.b2 declared by JDOM 1.0 for SAX APIs absent from the restricted reflection solver.",
+    "jars": [
+      {
+        "artifact": "ant/ant/1.6/ant-1.6.jar",
+        "sha256": "4f8e32cbae619f0f443c6de76359a131c72b049b95ba3829f18174e30c87d145"
+      },
+      {
+        "artifact": "commons-collections/commons-collections/3.2.1/commons-collections-3.2.1.jar",
+        "sha256": "87363a4c94eaabeefd8b930cb059f66b64c9f7d632862f23de3012da7660047b"
+      },
+      {
+        "artifact": "commons-lang/commons-lang/2.4/commons-lang-2.4.jar",
+        "sha256": "2c73b940c91250bc98346926270f13a6a10bb6e29d2c9316a70d134e382c873e"
+      },
+      {
+        "artifact": "commons-logging/commons-logging/1.1/commons-logging-1.1.jar",
+        "sha256": "9e8d01f172301b966f1f404aa6fc0bdbec478ae9197256ad95bfcad1ef927601"
+      },
+      {
+        "artifact": "javax/servlet/servlet-api/2.3/servlet-api-2.3.jar",
+        "sha256": "8478b902d0815ed066db860fb14cc5d404548d4b6348ab930b46270fcddeba68"
+      },
+      {
+        "artifact": "jdom/jdom/1.0/jdom-1.0.jar",
+        "sha256": "3b23bc3979aec14a952a12aafc483010dc57579775f2ffcacef5256a90eeda02"
+      },
+      {
+        "artifact": "log4j/log4j/1.2.12/log4j-1.2.12.jar",
+        "sha256": "dc67378cf428c06408e7959e83bdc1518dd22ccd313e7c28a986612d65c276c7"
+      },
+      {
+        "artifact": "logkit/logkit/2.0/logkit-2.0.jar",
+        "sha256": "a3c71e4d3bf7181c64b2c26cf1553303e7f9947518fc5394a9b2f22cbd398423"
+      },
+      {
+        "artifact": "oro/oro/2.0.8/oro-2.0.8.jar",
+        "sha256": "e00ccdad5df7eb43fdee44232ef64602bf63807c2d133a7be83ba09fd49af26e"
+      },
+      {
+        "artifact": "werken-xpath/werken-xpath/0.9.4/werken-xpath-0.9.4.jar",
+        "sha256": "a26c955408567f9a8ad332f33bc81cf9007abcbd3015f2b827031e5e40c7ccd7"
+      },
+      {
+        "artifact": "xml-apis/xml-apis/1.0.b2/xml-apis-1.0.b2.jar",
+        "sha256": "8232f3482c346d843e5e3fb361055771c1acc105b6d8a189eb9018c55948cf9f"
+      }
+    ]
   }
 }

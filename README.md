@@ -7,20 +7,19 @@ view. See the [model flow](docs/features/four_view_dependency_inputs.md).
 
 ## Current status
 
-The current dataset contains **six projects**: Ant 1.7, jEdit 4.1, Lucene 2.4,
-POI 3.0, Synapse 1.2 and Xalan 2.6. Source mapping, graph extraction and the
-seed-43 baseline run are complete. **All six projects completed: macro F1
-0.6965, MCC 0.4611 and PR AUC 0.7961.**
+The current collection contains Ant 1.7, Camel 1.2, Lucene 2.4, POI 3.0,
+Synapse 1.2 and Velocity 1.6. Preparation and seed-43 preflight passed on
+2026-11-01; no neural experiment has been run on this updated collection.
 
-Preparation retained **2,979 of 2,980 labeled classes (99.97%)**, from 2,940
-Java source files. It produced 2,979 strict ASTs, 2,765 real CFGs and six NDGs
-with 22,644 typed edges. The 214 classes without executable bytecode have a
-masked CFG view. No AST fallback or CFG placeholder was generated.
+There are 2,600 mapped classes, 2,600 real ASTs, 2,350 real CFGs and six NDGs
+with 18,971 typed edges. The 250 verified non-executable classes have a masked
+CFG view. No AST fallback or CFG placeholder was produced. All mapped classes
+have official release bytecode. Camel's 18 documented scope exclusions remain
+visible in raw coverage; see the [preparation report](docs/pipeline/data_preparation.md)
+and [repair results](MY_FOLDER/data_preparation_repair_results.md).
 
-The [data preparation report](docs/pipeline/data_preparation.md) records the
-per-project counts, exclusions and remaining data limitations. The
-[baseline record](docs/training/baseline_results.md) holds the current experiment
-configuration, observed results and limitations.
+The [earlier six-project baseline](docs/training/baseline_results.md) included
+jEdit and Xalan. Its scores do not describe the current Camel/Velocity collection.
 
 ## Setup and preparation
 
@@ -44,12 +43,12 @@ must confirm readiness; the evaluator checks audited input and source hashes.
 
 ## First baseline experiment
 
-The first run is complete. Its command was:
+After preparation, establish the first baseline for these updated inputs:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --no-ndg-structural-features --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/six_project_clean_four_view_seed43
+  --output-dir outputs/promise/within_project/repaired_six_project_four_view_seed43
 ```
 
 This trains the AST and CFG encoders, then the NDG encoder, Metrics projection

@@ -590,5 +590,186 @@
         "sha256": "85088f180778abdcdcccbf8c431c53cf3ba81cc4815f7c5632980eabb37e29e1"
       }
     ]
+  },
+  "camel-1.2": {
+    "url": "https://archive.apache.org/dist/activemq/apache-camel/1.2.0/apache-camel-1.2.0.tar.gz",
+    "archive_sha256": "460f8338cee72252a154c2e459586cc51346794b14700a81ad41f77e0d27d483",
+    "members": [
+      {
+        "path": "apache-camel-1.2.0/lib/camel-core-1.2.0.jar",
+        "sha256": "bc55544ade4938d9aafc0d617baf018d08320f725546ad3236393e14a2d74b31"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-atom-1.2.0.jar",
+        "sha256": "19fcc7cb3d1b10cd05bc8a0e9bd7583273b898e21875e403beb72bba49ef06e9"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-bam-1.2.0.jar",
+        "sha256": "76e9df0b90c60d573ac4c0e8e01a46cbc00ba62070658ad8b27bf854c69a5534"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-cxf-1.2.0.jar",
+        "sha256": "989ac9da22271167a93fdabf6c8230669211e8f93ca2939cca897f3951bfab0b"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-ftp-1.2.0.jar",
+        "sha256": "80ab6180e9ef2fe5a7c5cfe5652dc3c830540a443e187f4623f2ce8a92d0e0d5"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-http-1.2.0.jar",
+        "sha256": "c90ebba1f66f1bbb7c4d5027c6dc15c9c1072ace6581a686fd3debd9e1b9e1a2"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-ibatis-1.2.0.jar",
+        "sha256": "b05f127074cbb61b0bef4f55ec786c5f95f838004108c3d9a6e11213c34e9d07"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-irc-1.2.0.jar",
+        "sha256": "cf7e094120795cce4169281f04b5283b59431762755f13af6c8bf771b69bf3b8"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-jaxb-1.2.0.jar",
+        "sha256": "35f4d77e004ec3e6183cc2dce896d8b91a71fd526f6bc869876a34826663ad55"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-jdbc-1.2.0.jar",
+        "sha256": "93c88ddecaadd35e180057350a4f1364dfca49a628b7a5541f58635cff5711ba"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-jetty-1.2.0.jar",
+        "sha256": "b6315e2980eff273aaead257929d545504074449194f37901e97411a5bc6cf3b"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-jing-1.2.0.jar",
+        "sha256": "ed6231a36e32ecd3262d3d80e6319fff12d53ffa1dbc528434a9ae3f65cbc6b8"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-jms-1.2.0.jar",
+        "sha256": "c3126e19439cce91485fb121d9e053ac3096574acf4cab983db8d396d20ce875"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-josql-1.2.0.jar",
+        "sha256": "cd50be7161ef9c471f3ecd1e3d14b1ffce46f12c6434b82addc4d0e0a75d3b63"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-jpa-1.2.0.jar",
+        "sha256": "3d0f3617538e7af1f15342d70ee9164aa9e916e7f37f07510c004fc75d45697a"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-juel-1.2.0.jar",
+        "sha256": "fc4179d38c5b60f3bd4f94d122aaa338c3724404a7030bf18448bb1968471d29"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-mail-1.2.0.jar",
+        "sha256": "2e21521ef3880f587a68a7ea3d79882abbfd0f1ada125bddf81ce1217b8dec16"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-mina-1.2.0.jar",
+        "sha256": "a89884088ed1d54cad37f6d2c57cfb7cf02713b2cedfc2e9b6f6990f589bacdb"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-msv-1.2.0.jar",
+        "sha256": "01f927235a8cd9f0951d45aeca398b0b4c057fa3d62abde2bcd6eea389942176"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-ognl-1.2.0.jar",
+        "sha256": "8a3a3ac3283c891972e38722d809d971aaf863c1340a10c339dac407ba65df34"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-quartz-1.2.0.jar",
+        "sha256": "cc2b688d7c2f96ea83334d6250318140d2b9e81afaa1cc2d61de51e4043cf423"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-rmi-1.2.0.jar",
+        "sha256": "02bf174866b91f08d4055cf972b8bca1e0a34eaa144e48a5daf56cdca5853a52"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-saxon-1.2.0.jar",
+        "sha256": "20208ebee36de203304773afee1857a0fadac61847ec873a299b06779c0a4d4f"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-script-1.2.0.jar",
+        "sha256": "9b420dfb0cdedac6f51bcf2ebe221281b87364b70b2dd2b5a03d5d2560fe7cfa"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-spring-1.2.0.jar",
+        "sha256": "9f858d97c7cce51741a9ad6a37cd4ef27343346ba3be3c9f0046a63252ab7351"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-stringtemplate-1.2.0.jar",
+        "sha256": "7bce8b71bb291e561dc6c30df50ad2c9dc0096a2124734677cccc97a2da9bde7"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-velocity-1.2.0.jar",
+        "sha256": "8c070c8282fe3d34b353dcd1be28ea71797a1bb2a06ac7bfb69f2c3d2c28d8e0"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-xmlbeans-1.2.0.jar",
+        "sha256": "f4e05731e369ca067a43fadbc70f044125ca7629db61436db0ee257770ed277d"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/camel-xmpp-1.2.0.jar",
+        "sha256": "b2e4575af65e9a61bd61d2a3debc82cfcfa0997218ffcc7c67ffab335b11b42f"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/commons-logging-1.0.4.jar",
+        "sha256": "e94af49749384c11f5aa50e8d0f5fe679be771295b52030338d32843c980351e"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/commons-beanutils-1.6.1.jar",
+        "sha256": "52f60e615108940b706cfbe7291a2867049da6b00479acc1499fa4a5fe1288a2"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/commons-collections-3.2.jar",
+        "sha256": "093fea360752de55afcb80cf713403eb1a66cb7dc0d529955b6f4a96f975df5c"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/commons-httpclient-3.1-rc1.jar",
+        "sha256": "12c4a14f7907679f49e30796bbe865a84c9f66edb58a4d210d5ffe0414401609"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/commons-pool-1.2.jar",
+        "sha256": "80085a373c245c3e884d4f0b616298fa1aa338a366dd2a28a268ffc9213ec476"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/geronimo-j2ee-connector_1.5_spec-1.0.jar",
+        "sha256": "3983f8ae5e34ab1f23c5a1932978bfdc55d34de54c5186e071276e770495f401"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/geronimo-j2ee-jacc_1.0_spec-1.0.jar",
+        "sha256": "6cf71b3d702b1c8f133dd6c7c5256ebdadfc80ded3b2c88e7ec2f78527348508"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/geronimo-j2ee-management_1.0_spec-1.0.jar",
+        "sha256": "99d9ea4d80b8f943d78306cf0016b866a82a15a54df088428ce0a5788f2df05f"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/geronimo-jms_1.1_spec-1.0.jar",
+        "sha256": "293180afed47a7276b2180cd37baf2c89d41452b982d8b9b11fb0271303e1bc1"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/log4j-1.2.12.jar",
+        "sha256": "dc67378cf428c06408e7959e83bdc1518dd22ccd313e7c28a986612d65c276c7"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/spring-2.0.6.jar",
+        "sha256": "63d502fc986ac7824741221d80183d1459869d49a2a800f94aed56367f5cead2"
+      },
+      {
+        "path": "apache-camel-1.2.0/lib/optional/xbean-spring-3.0.jar",
+        "sha256": "f40023984ae4589887550d0bc4a7fb01546741e57e8a61635d2b0d2a2a08a9c3"
+      }
+    ]
+  },
+  "velocity-1.6": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/velocity/velocity/1.6.1/velocity-1.6.1.jar",
+    "archive_type": "jar",
+    "archive_sha256": "71c88d1844598e37f78d332061d038183a0b051714b1e9db34111879925e1c76",
+    "members": [
+      {
+        "path": "velocity-1.6.1.jar",
+        "sha256": "71c88d1844598e37f78d332061d038183a0b051714b1e9db34111879925e1c76"
+      }
+    ]
   }
 }

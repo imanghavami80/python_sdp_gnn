@@ -1,8 +1,12 @@
 # Six-project four-view baseline
 
+**Collection changed:** current preparation replaces jEdit/Xalan with Camel/Velocity.
+The results below describe the previous collection. A new matched baseline is
+pending; see the [current preparation](../pipeline/data_preparation.md).
+
 **Status: completed, 2026-10-30.** All six projects completed with no skips.
 The seed-43 run evaluated 594 held-out classes and took approximately
-4 minutes 22 seconds. This is the current neural baseline.
+4 minutes 22 seconds. This is the earlier collection's neural baseline, not a measured result for the current inputs.
 
 ## Fixed configuration
 

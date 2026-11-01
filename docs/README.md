@@ -1,8 +1,10 @@
 # Documentation
 
-The current collection has six projects and 2,979 source-mapped labeled classes.
-Preparation and the seed-43 baseline completed. **Macro F1 is 0.6965, MCC
-0.4611 and PR AUC 0.7961 across all six projects.**
+The current collection is Ant, Camel, Lucene, POI, Synapse and Velocity.
+Preparation and seed-43 preflight passed: 2,600 mapped classes with real ASTs,
+2,350 real CFGs and six NDGs. No neural experiment has run on these updated
+inputs. See the [repair results](../MY_FOLDER/data_preparation_repair_results.md).
+Earlier jEdit/Xalan baseline scores remain historical records.
 
 Read these in order:
 
