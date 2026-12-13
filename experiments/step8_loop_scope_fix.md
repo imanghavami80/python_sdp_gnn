@@ -10,7 +10,8 @@ were already scoped correctly. Tests: `tests/test_representation_extraction.py`.
 The same re-extraction also records how often each typed dependency occurs
 (`count` per edge, `<project>_edge_count.npy`); edges themselves are unchanged.
 
-Re-extracted into `outputs/promise/ndg_v2` (the original `outputs/promise/ndg` is kept):
+Re-extracted into `outputs/promise/ndg_v2` for this comparison (the original `outputs/promise/ndg`
+is kept; `ndg_v2` was deleted afterwards because its tensors are identical):
 
 | Project | Edges before | Edges after | Removed | Added |
 | --- | ---: | ---: | ---: | ---: |

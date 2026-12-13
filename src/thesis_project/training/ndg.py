@@ -39,7 +39,6 @@ class ProjectGraph:
     edge_index: Tensor
     edge_type: Tensor
     ndg_node_x: Tensor | None = None
-    edge_count: Tensor | None = None
 
     @property
     def num_nodes(self) -> int:
@@ -58,7 +57,6 @@ class ProjectGraph:
             edge_index=self.edge_index.to(device),
             edge_type=self.edge_type.to(device),
             ndg_node_x=None if self.ndg_node_x is None else self.ndg_node_x.to(device),
-            edge_count=None if self.edge_count is None else self.edge_count.to(device),
         )
 
 
@@ -86,7 +84,7 @@ def model_inputs(graph: ProjectGraph) -> dict[str, Tensor]:
     ndg_node_x = graph.ndg_node_x
     if ndg_node_x is None:
         ndg_node_x = graph.metrics_x.new_empty((graph.num_nodes, 0))
-    inputs = {
+    return {
         "metrics_x": graph.metrics_x,
         "ndg_node_x": ndg_node_x,
         "ast_x": graph.ast_x,
@@ -95,9 +93,6 @@ def model_inputs(graph: ProjectGraph) -> dict[str, Tensor]:
         "edge_index": graph.edge_index,
         "edge_type": graph.edge_type,
     }
-    if graph.edge_count is not None:
-        inputs["edge_count"] = graph.edge_count
-    return inputs
 
 
 def binary_metrics(

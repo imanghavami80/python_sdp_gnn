@@ -11,7 +11,8 @@ step-3 defaults. With both options off, seed 17 reproduced step 3 exactly.
 | `--ndg-node-input dependencies+metrics` (M7) | +0.0028 / +0.0028 | -0.0018 / -0.0021 | rejected (cluster F1) |
 | `--ndg-edge-counts` (M8) | -0.0083 / -0.0095 | -0.0139 / -0.0191 | rejected |
 
-No option passed, so no combination was run. The for-loop scope fix of step 8
+No option passed, so no combination was run. The options were removed afterwards (by decision);
+the code is in commit 30ad209. The for-loop scope fix of step 8
 changes no NDG tensor (see `step8_loop_scope_fix.md`).
 
 Notes:

@@ -12,7 +12,7 @@ in [docs](../docs/README.md).
 | [Step 4: 5-member NDG/fusion ensemble (removed)](devseeds_step4_ensemble.md) | 0.6700 | 0.6689 | Same seeds; better PR/ROC AUC, rejected for F1; option removed. |
 | [Step 6: clustering candidates A, B, D](devseeds_step6_clustering.md) | 0.6679 | best candidate 0.6676 | Same seeds; no candidate beats the baseline (options removed); original cluster router 0.6722. |
 | [Step 7a: encoder options](devseeds_step7a_encoders.md) | 0.6679 | 0.6722 | Same seeds; pooling, AST LayerNorm and reverse CFG edges all rejected; options removed. |
-| [Step 8: NDG inputs (metrics in NDG, edge counts)](devseeds_step8_ndg_inputs.md) | 0.6679 | 0.6722 | Same seeds; both options rejected; for-loop fix changes no tensor. |
+| [Step 8: NDG inputs (metrics in NDG, edge counts)](devseeds_step8_ndg_inputs.md) | 0.6679 | 0.6722 | Same seeds; both options rejected (removed); for-loop fix changes no tensor. |
 
 The full model comparison is promising but not yet a robust multi-seed result.
 Reports must record datasets, splits, seeds, selection rules, run paths and

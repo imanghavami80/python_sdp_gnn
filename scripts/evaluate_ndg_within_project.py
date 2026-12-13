@@ -67,11 +67,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fusion-momentum", type=float, default=0.8)
     parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
                         help="Use soft cluster memberships or a matched uniform-routing control.")
-    parser.add_argument("--ndg-node-input", choices=["dependencies", "dependencies+metrics"], default="dependencies",
-                        help="NDG node input: dependency signature, optionally with the scaled PROMISE metrics.")
-    parser.add_argument("--ndg-edge-counts", type=Path, default=None,
-                        help="NDG index with edge reference counts (edges must equal the audited NDG); "
-                             "adds log(1 + count) to every edge attribute.")
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
     parser.add_argument("--num-workers", type=int, default=0)
@@ -246,10 +241,6 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         num_forward_relations=config.num_edge_types // 2,
     )[base.dataset_name]
     graph, preprocessing = scale_from_training(graph, split['train'])
-    if args.ndg_node_input == 'dependencies+metrics':
-        graph = replace(graph, ndg_node_x=torch.cat([graph.ndg_node_x, graph.metrics_x], dim=1))
-        if config.ndg_node_dim != graph.ndg_node_x.shape[1]:
-            raise ValueError('NDG node input width and model configuration disagree')
     # Expose no test labels to loss/epoch/threshold code.
     hidden_y = graph.y.clone()
     hidden_y[split['test']] = float('nan')
@@ -291,7 +282,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         torch.save(checkpoint, directory/f'{name}_encoder.pt')
     torch.save(dict(protocol=PROTOCOL, encoder_config=asdict(config), model_state_dict=model.cpu().state_dict(),
                     selected_epochs=epoch, decision_threshold=threshold, preprocessing=preprocessing,
-                    ndg_node_input=args.ndg_node_input, view_count=4,
+                    ndg_node_input='dependencies', view_count=4,
                     ndg_node_feature_names=args.ndg_node_feature_names,
                     fusion=fusion_result,
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
@@ -300,7 +291,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     metrics = binary_metrics(base.y[test], probabilities[test], threshold)
     majority_scores = binary_metrics(base.y[test], np.full(len(test), majority))
     return dict(project=base.dataset_name, train_nodes=len(split['train']), validation_nodes=len(val), test_nodes=len(test),
-                ndg_node_input=args.ndg_node_input, view_count=4,
+                ndg_node_input='dependencies', view_count=4,
                 fusion=args.fusion,
                 ast_selected_epochs=ast_checkpoint['selected_epochs'], cfg_selected_epochs=cfg_checkpoint['selected_epochs'],
                 ndg_selected_epochs=epoch, decision_threshold=threshold,
@@ -378,10 +369,6 @@ def main():
     args.ndg_node_feature_names = dependency_feature_names(relation_names)
     metric_names = common.load_json(common.resolve_path(args.ndg_feature_names))
     projects = common.load_base_ndgs(common.resolve_path(args.ndg_index), len(ndg_vocab))
-    if args.ndg_edge_counts is not None:
-        common.attach_edge_counts(projects, common.resolve_path(args.ndg_edge_counts), len(ndg_vocab))
-    if args.ndg_node_input == 'dependencies+metrics':
-        args.ndg_node_feature_names = args.ndg_node_feature_names + [f'metric:{m}' for m in metric_names]
     selected = args.project or sorted(projects)
     if len(set(selected)) != len(selected) or set(selected)-set(projects):
         raise ValueError('Requested projects must be unique and exist in the NDG index')
@@ -397,8 +384,7 @@ def main():
                               dropout=args.dropout, attention_dropout=args.attention_dropout,
                               fusion_method=args.fusion, fusion_clusters=args.fusion_clusters,
                               fusion_temperature=args.fusion_temperature,
-                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing,
-                              edge_count_feature=args.ndg_edge_counts is not None)
+                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing)
     eligibility, splits = preflight(projects, selected, ast, cfg, args)
     print(eligibility[['project', 'clean_nodes', 'defective_nodes', 'status', 'reason']].to_string(index=False), flush=True)
     paths = [args.ast_index, args.ast_node_vocab, args.cfg_index, args.cfg_node_vocab,
@@ -433,7 +419,7 @@ def main():
         pd.DataFrame(rows).to_csv(output/'project_metrics.csv', index=False)
         print(f'project={name} status=finished f1={row["model_f1"]:.4f} seconds={row["elapsed_seconds"]:.1f}', flush=True)
     summary = dict(protocol=PROTOCOL, requested_projects=selected, completed_projects=len(rows), skipped_projects=skipped,
-                    ndg_node_input=args.ndg_node_input, view_count=4,
+                    ndg_node_input='dependencies', view_count=4,
                     fusion=args.fusion,
                     split_fractions=dict(train=1-args.validation_fraction-args.test_fraction, validation=args.validation_fraction, test=args.test_fraction),
                     transductive=True, test_labels_used_for_training=False, refit_after_selection=False,
