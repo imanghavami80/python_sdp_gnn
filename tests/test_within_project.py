@@ -206,3 +206,91 @@ def test_reused_upstream_encoder_must_match_settings(tmp_path):
     torch.save(dict(model_state_dict=model.state_dict(), encoder_config=other), tmp_path/'ast_encoder.pt')
     with pytest.raises(ValueError, match='settings differ'):
         runner.reuse_upstream('ast', None, model, config, stage, torch.device('cpu'), tmp_path)
+
+
+class ScriptedValidationModel(torch.nn.Module):
+    """Validation logits follow a script per optimizer step; class 1 is node 5, class 0 node 4."""
+
+    def __init__(self, script):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.tensor(0.))
+        self.register_buffer('steps', torch.tensor(0))
+        self.script = script
+        self.encoder = torch.nn.Module()
+        self.encoder.late_fusion = torch.nn.Module()
+        self.encoder.late_fusion.cluster_router = None
+
+    def forward(self, **unused):
+        if self.training:
+            self.steps += 1
+            return self.w.expand(6)
+        c = self.script[int(self.steps) - 1]
+        return self.w * 0 + torch.tensor([0., 0., 0., 0., -c, c])
+
+
+def scripted_run(script, **options):
+    graph = ProjectGraph('p', list('abcdef'), [f'/tmp/{i}' for i in range(6)], torch.zeros(6, 2),
+                         torch.zeros(6, 2), torch.zeros(6, 2), torch.ones(6, 4, dtype=torch.bool),
+                         torch.tensor([0., 1., 0., 1., 0., 1.]),
+                         torch.empty(2, 0, dtype=torch.long), torch.empty(0, dtype=torch.long),
+                         ndg_node_x=torch.zeros(6, 1))
+    args = SimpleNamespace(seed=0, lr=1e-3, weight_decay=0., epochs=len(script), min_delta=1e-4,
+                           patience=50, **options)
+    return runner.train_masked(ScriptedValidationModel(script), graph, np.arange(4), np.array([4, 5]), args)
+
+
+# Validation loss falls as c rises: a lucky spike at epoch 2, a stable low plateau at epochs 5-7.
+SCRIPT = [0., 3., -1., 1., 1.5, 1.5, 1.5, -2., -2., -2.]
+
+
+def test_default_selection_keeps_lowest_validation_loss_and_f1_threshold():
+    epoch, threshold, history = scripted_run(SCRIPT)
+    assert epoch == 2
+    assert 'selection_score' not in history[0]
+
+
+def test_smoothed_selection_prefers_stable_plateau_over_spike():
+    epoch, _, history = scripted_run(SCRIPT, selection='smoothed')
+    assert epoch == 7
+    assert history[2]['selection_score'] == pytest.approx(np.mean([h['validation_loss'] for h in history[:3]]))
+
+
+def test_min_epochs_and_fixed_threshold():
+    epoch, threshold, _ = scripted_run(SCRIPT, min_epochs=4, threshold='fixed')
+    assert epoch == 5 and threshold == 0.5
+
+
+def test_ema_average_and_live_weights_are_restored():
+    from thesis_project.training.within_project import evaluate_ema, update_ema
+    model = torch.nn.Linear(1, 1, bias=False)
+    with torch.no_grad():
+        model.weight.fill_(1.)
+    ema = update_ema(None, model)
+    with torch.no_grad():
+        model.weight.fill_(3.)
+    ema = update_ema(ema, model, decay=.9)
+    assert float(ema['weight']) == pytest.approx(1.2)
+    criterion = lambda logits, targets: ((logits.view(-1) - targets) ** 2).mean()
+    inputs = dict(input=torch.ones(1, 1))
+
+    class Wrap(torch.nn.Module):
+        def __init__(self, inner):
+            super().__init__()
+            self.inner = inner
+
+        def forward(self, input):
+            return self.inner(input).view(-1)
+
+    wrapped = Wrap(model)
+    ema = {f'inner.{k}': v for k, v in ema.items()}
+    loss, state = evaluate_ema(wrapped, ema, inputs, criterion, torch.tensor([0]), torch.tensor([0.]))
+    assert loss == pytest.approx(1.2 ** 2)
+    assert float(state['inner.weight']) == pytest.approx(1.2)
+    assert float(model.weight) == 3.
+
+
+def test_invalid_selection_settings_are_rejected():
+    with pytest.raises(ValueError):
+        scripted_run(SCRIPT, selection='best_test')
+    with pytest.raises(SystemExit):
+        runner.parse_args(['--min-epochs', '0'])

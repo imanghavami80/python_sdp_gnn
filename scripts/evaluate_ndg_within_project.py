@@ -74,6 +74,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--require-all-projects", action="store_true", help="Fail before training if any selected project is ineligible.")
     parser.add_argument("--deterministic", action=argparse.BooleanOptionalAction, default=True,
                         help="Require deterministic PyTorch algorithms; unsupported operations fail explicitly.")
+    parser.add_argument("--selection", choices=["loss", "smoothed", "ema"], default="loss",
+                        help="NDG/fusion checkpoint rule: lowest validation loss, lowest 3-epoch trailing mean, "
+                             "or an exponential moving average of the weights.")
+    parser.add_argument("--min-epochs", type=int, default=1,
+                        help="First NDG/fusion epoch that may be selected; patience counts eligible epochs only.")
+    parser.add_argument("--threshold", choices=["val_f1", "fixed"], default="val_f1",
+                        help="Decision threshold: maximize validation F1, or fixed 0.5.")
     parser.add_argument("--reuse-upstream", type=Path, default=None,
                         help="Finished run folder whose selected AST/CFG encoders are loaded instead of retrained. "
                              "Its split files must match this run's.")
@@ -81,6 +88,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
         parser.error("Epochs, patience and batch sizes must be positive")
+    if not 1 <= args.min_epochs <= args.ndg_epochs:
+        parser.error("--min-epochs must be between 1 and --ndg-epochs")
     if not np.isfinite(args.lr) or args.lr <= 0:
         parser.error("Learning rate must be finite and positive")
     for name in ("weight_decay", "min_delta"):
