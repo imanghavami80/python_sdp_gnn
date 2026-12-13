@@ -70,18 +70,33 @@ encoders several times (cross-fitting).
   probabilities. Try N = 5.
 - **Commit:** `feat(training): NDG-stage seed ensemble`.
 
-### Step 5: Cross-fitted upstream embeddings (M1)
-- Add `--cross-fit K` (default 5). Training-row AST/CFG embeddings come from fold models that did
-  not see those rows. Validation/test embeddings come from the full-train model.
-- With cross-fitting, re-check the out-of-fold threshold option from C3.
-- **Commit:** `feat(training): cross-fitted AST/CFG embeddings`.
+### Step 5: Cross-fitted upstream embeddings (M1): skipped
+- Skipped by decision on 2026-12-13. Measured on the step-3 runs, frozen AST/CFG embeddings
+  separate training classes much better than held-out classes (logistic-regression ROC AUC
+  0.88 vs 0.75 for AST, 0.87 vs 0.72 for CFG). This remains a known limitation.
 
-### Step 6: Cleaner cluster router (M10, M11)
-- Initialize the expert queries to zero, so the cluster model starts exactly as the baseline.
-- Compute routing from eval-mode vectors.
-- Evaluate the **cluster model only** against Step 5's cluster model, and include the
-  uniform-routing control.
-- **Commit:** `feat(fusion): baseline-equivalent expert initialization`.
+### Step 6: Clustering (cleanup of expert routing plus new clustering methods)
+Fixed before any run. Every candidate keeps the step-3 defaults and reuses the step-1
+AST/CFG encoders. K = 3 clusters everywhere (as before), K-means++ with 20 restarts and the
+run seed. Clusters are fitted on training classes only.
+
+Candidates:
+- **A. Expert routing, cleaned up** (`--fusion cluster`): experts start at zero, so the model
+  starts identical to the baseline (M10), and routing during training uses dropout-free vectors
+  (M11). Control: the same with uniform routing.
+- **B. Local classifier heads** (`--cluster-method local-heads`, gated fusion): K-means on the
+  training classes' scaled metrics. Each cluster adds a zero-initialized linear correction to the
+  final logit, weighted by the class's soft membership (softmax of negative squared distance,
+  temperature = mean squared distance of training classes to their nearest centroid).
+- **D. Cluster defect-rate feature** (`--cluster-method defect-rate`, gated fusion): the same
+  metric clusters. Each class receives the membership-weighted logit of its clusters' smoothed
+  training defect rate (m-estimate, m = 10, toward the overall training rate) as a 21st metric.
+  Training classes get out-of-fold values (5 source-file-grouped folds) so their own label is
+  never used.
+
+Decision: a clustering method counts as an improvement if its mean macro F1 **and** MCC over
+the development seeds exceed the step-3 baseline (F1 0.6679, MCC 0.4251). If B or D improves,
+it is also tested together with A. The best method is then confirmed once on the final seeds.
 
 ### Step 7: Encoder improvements (M2, M4, M6, then M3, M5)
 - 7a, no re-extraction: size-aware pooling (M2), LayerNorm or GraphNorm in the AST encoder (M4),
