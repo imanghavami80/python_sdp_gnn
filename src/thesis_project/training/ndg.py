@@ -148,7 +148,7 @@ def evaluate(model: NDGNodeClassifier, graph: ProjectGraph) -> tuple[np.ndarray,
     model.eval()
     with torch.no_grad():
         embeddings = model.encode(**model_inputs(graph))
-        logits = model.classifier(embeddings).view(-1)
+        logits = model.logits(embeddings, graph.metrics_x)
     probabilities = torch.sigmoid(logits).cpu().numpy().astype(np.float32)
     return embeddings.cpu().numpy().astype(np.float32), probabilities, graph.y.cpu().numpy().astype(np.int64)
 

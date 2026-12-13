@@ -20,20 +20,30 @@ class ClusterFusionRouter(nn.Module):
     Every expert shares the base attention and fusion projection.
     """
 
-    def __init__(self, dimension, clusters=3, temperature=.2, momentum=.8, routing="cluster"):
+    def __init__(self, dimension, clusters=3, temperature=.2, momentum=.8, routing="cluster",
+                 expert_init="random", routing_input="dropout"):
         super().__init__()
         self.clusters = clusters
         self.temperature = temperature
         self.momentum = momentum
         self.routing = routing
+        self.expert_init = expert_init
+        # "clean": during training, memberships come from dropout-free views
+        # that the training loop places in ``routing_views`` before each step.
+        self.routing_input = routing_input
+        self.routing_views = None
         self.register_buffer("centroids", torch.zeros(clusters, 4, dimension))
         self.register_buffer("centroid_mask", torch.zeros(clusters, 4, dtype=torch.bool))
         self.register_buffer("initialized", torch.tensor(False))
         self.queries = nn.Parameter(torch.empty(clusters, 4, dimension))
         self.bias = nn.Parameter(torch.zeros(clusters, 4))
-        # Experts differ from the first optimization step; there is no closed
-        # residual gate or pre-clustering checkpoint window.
-        nn.init.normal_(self.queries, std=.15)
+        # "random" (original): experts differ from the first optimization step.
+        # "zero": every expert equals the shared gate at initialization, so the
+        # model starts identical to the baseline and differences must be learned.
+        if expert_init == "zero":
+            nn.init.zeros_(self.queries)
+        else:
+            nn.init.normal_(self.queries, std=.15)
 
     @staticmethod
     def normalized(projected: Tensor, mask: Tensor):
@@ -115,7 +125,12 @@ class ClusterFusionRouter(nn.Module):
         self.centroid_mask.logical_or_(observed)
 
     def forward(self, projected, mask, base_logits):
-        membership = self.memberships(self.normalized(projected, mask), mask)
+        source = projected
+        if self.training and self.routing_input == "clean":
+            if self.routing_views is None or self.routing_views.shape != projected.shape:
+                raise ValueError("Clean routing needs dropout-free views for this forward pass")
+            source = self.routing_views
+        membership = self.memberships(self.normalized(source, mask), mask)
         routes = (torch.full_like(membership, 1 / self.clusters)
                   if self.routing == "uniform" else membership)
         visible = projected.masked_fill(~mask.bool().unsqueeze(-1), 0)

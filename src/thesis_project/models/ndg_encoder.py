@@ -9,6 +9,7 @@ from torch import Tensor, nn
 from torch_geometric.nn import GATv2Conv
 
 from .cluster_fusion import ClusterFusionRouter
+from .metric_clusters import LocalClusterHeads
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,10 @@ class NDGEncoderConfig:
     fusion_temperature: float = 0.2
     fusion_momentum: float = 0.8
     fusion_routing: str = "cluster"
+    fusion_expert_init: str = "random"
+    fusion_routing_input: str = "dropout"
+    cluster_method: str = "none"
+    metric_clusters: int = 3
 
     def __post_init__(self) -> None:
         for name in ("metrics_dim", "ast_dim", "cfg_dim", "num_edge_types", "hidden_dim", "output_dim"):
@@ -55,6 +60,10 @@ class NDGEncoderConfig:
             raise ValueError("Fusion cluster count and temperature must be positive and finite")
         if not 0 <= self.fusion_momentum < 1:
             raise ValueError("Fusion centroid momentum must be in [0, 1)")
+        if self.fusion_expert_init not in {"random", "zero"} or self.fusion_routing_input not in {"dropout", "clean"}:
+            raise ValueError("Invalid fusion expert initialization or routing input")
+        if self.cluster_method not in {"none", "local-heads", "defect-rate"} or self.metric_clusters <= 0:
+            raise ValueError("Invalid metric clustering method or cluster count")
 
 
 
@@ -192,7 +201,8 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
             with torch.random.fork_rng(devices=[]):
                 self.late_fusion.cluster_router = ClusterFusionRouter(
                     config.hidden_dim, config.fusion_clusters, config.fusion_temperature,
-                    config.fusion_momentum, config.fusion_routing)
+                    config.fusion_momentum, config.fusion_routing,
+                    expert_init=config.fusion_expert_init, routing_input=config.fusion_routing_input)
 
     @property
     def output_dim(self) -> int:
@@ -282,9 +292,20 @@ class NDGNodeClassifier(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(encoder.output_dim, 1),
         )
+        config = encoder.config
+        # Zero-initialized and RNG-free, so shared parameters match the global model.
+        self.local_heads = (LocalClusterHeads(config.metrics_dim, encoder.output_dim, config.metric_clusters)
+                            if config.cluster_method == "local-heads" else None)
 
     def encode(self, **kwargs: Tensor) -> Tensor:
         return self.encoder(**kwargs)
 
+    def logits(self, embeddings: Tensor, metrics_x: Tensor) -> Tensor:
+        """Classifier logits for given embeddings (plus local cluster corrections)."""
+        logits = self.classifier(embeddings).view(-1)
+        if self.local_heads is not None:
+            logits = logits + self.local_heads(embeddings, metrics_x)
+        return logits
+
     def forward(self, **kwargs: Tensor) -> Tensor:
-        return self.classifier(self.encode(**kwargs)).view(-1)
+        return self.logits(self.encode(**kwargs), kwargs["metrics_x"])

@@ -17,6 +17,7 @@ import torch
 import ndg_common as common
 import experiment_audit as audit
 from thesis_project.models import NDGEncoderConfig
+from thesis_project.models.metric_clusters import cluster_defect_rate_feature
 from thesis_project.features.ndg_node_inputs import dependency_feature_names
 from thesis_project.training import upstream
 from thesis_project.training.ndg import binary_metrics, make_model, model_inputs
@@ -67,6 +68,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fusion-momentum", type=float, default=0.8)
     parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
                         help="Use soft cluster memberships or a matched uniform-routing control.")
+    parser.add_argument("--fusion-expert-init", choices=["random", "zero"], default="random",
+                        help="Cluster experts start random (original) or at zero (identical to the baseline).")
+    parser.add_argument("--fusion-routing-input", choices=["dropout", "clean"], default="dropout",
+                        help="During training, route with dropout views (original) or dropout-free views.")
+    parser.add_argument("--cluster-method", choices=["none", "local-heads", "defect-rate"], default="none",
+                        help="Metric clustering of classes: per-cluster logit corrections or a cluster "
+                             "defect-rate feature (training classes only).")
+    parser.add_argument("--metric-clusters", type=int, default=3)
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
     parser.add_argument("--num-workers", type=int, default=0)
@@ -117,6 +126,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
+    if args.fusion == 'gated' and (args.fusion_expert_init != 'random' or args.fusion_routing_input != 'dropout'):
+        parser.error("Expert initialization and routing input require --fusion cluster")
+    if args.metric_clusters < 1 or (args.cluster_method == 'none' and args.metric_clusters != 3):
+        parser.error("--metric-clusters must be positive and requires --cluster-method")
     return args
 
 
@@ -133,6 +146,8 @@ def preflight(projects, selected, ast, cfg, args):
                                 args.validation_fraction, args.test_fraction)
             if args.fusion == 'cluster' and len(split['train']) < args.fusion_clusters:
                 raise InsufficientClassSupport('Fewer training classes than fusion clusters')
+            if args.cluster_method != 'none' and len(split['train']) < args.metric_clusters:
+                raise InsufficientClassSupport('Fewer training classes than metric clusters')
             if ast is not None and cfg is not None:
                 for view, index in [('ast', ast), ('cfg', cfg)]:
                     _, parts = upstream_indices(index, base, split)
@@ -240,6 +255,17 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         num_forward_relations=config.num_edge_types // 2,
     )[base.dataset_name]
     graph, preprocessing = scale_from_training(graph, split['train'])
+    metric_clustering = None
+    if config.cluster_method == 'defect-rate':
+        # Uses training labels only; computed before test labels are hidden
+        # but never reads them (see cluster_defect_rate_feature).
+        feature, metric_clustering = cluster_defect_rate_feature(
+            graph.metrics_x.cpu().numpy(), np.where(np.isin(np.arange(len(base.y)), split['train']), base.y, np.nan),
+            split['train'], base.source_paths, config.metric_clusters, args.seed)
+        extra = torch.as_tensor(feature, dtype=graph.metrics_x.dtype).unsqueeze(1)
+        graph = replace(graph, metrics_x=torch.cat([graph.metrics_x, extra], dim=1))
+        config = replace(config, metrics_dim=config.metrics_dim + 1)
+        preprocessing['cluster_defect_rate'] = metric_clustering
     # Expose no test labels to loss/epoch/threshold code.
     hidden_y = graph.y.clone()
     hidden_y[split['test']] = float('nan')
@@ -250,10 +276,14 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     epoch, threshold, history = train_masked(
         model, graph, split['train'], split['validation'], common.ndg_args(args))
     ndg_seconds = time.perf_counter()-stage_started
+    if model.local_heads is not None:
+        metric_clustering = model.local_heads.fit_metadata
+    if metric_clustering is not None:
+        (directory/'metric_clustering.json').write_text(json.dumps(metric_clustering, indent=2))
     model.eval()
     with torch.no_grad():
         embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
-        probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
+        probabilities = torch.sigmoid(model.logits(embeddings, graph.metrics_x)).cpu().numpy()
     test = split['test']
     majority = float(np.mean(base.y[split['train']]) >= .5)
     predictions = pd.DataFrame(dict(dataset_name=base.dataset_name, name=np.array(base.names)[test],
@@ -283,7 +313,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                     selected_epochs=epoch, decision_threshold=threshold, preprocessing=preprocessing,
                     ndg_node_input='dependencies', view_count=4,
                     ndg_node_feature_names=args.ndg_node_feature_names,
-                    fusion=fusion_result,
+                    fusion=fusion_result, metric_clustering=metric_clustering,
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
                     model_inputs={k: v.detach().cpu() for k,v in model_inputs(graph).items()},
                     refit_after_selection=False), directory/'ndg_encoder.pt')
@@ -291,7 +321,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     majority_scores = binary_metrics(base.y[test], np.full(len(test), majority))
     return dict(project=base.dataset_name, train_nodes=len(split['train']), validation_nodes=len(val), test_nodes=len(test),
                 ndg_node_input='dependencies', view_count=4,
-                fusion=args.fusion,
+                fusion=args.fusion, cluster_method=args.cluster_method,
                 ast_selected_epochs=ast_checkpoint['selected_epochs'], cfg_selected_epochs=cfg_checkpoint['selected_epochs'],
                 ndg_selected_epochs=epoch, decision_threshold=threshold,
                 ast_epochs_run=len(ah), cfg_epochs_run=len(ch), ndg_epochs_run=len(history),
@@ -383,7 +413,10 @@ def main():
                               dropout=args.dropout, attention_dropout=args.attention_dropout,
                               fusion_method=args.fusion, fusion_clusters=args.fusion_clusters,
                               fusion_temperature=args.fusion_temperature,
-                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing)
+                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing,
+                              fusion_expert_init=args.fusion_expert_init,
+                              fusion_routing_input=args.fusion_routing_input,
+                              cluster_method=args.cluster_method, metric_clusters=args.metric_clusters)
     eligibility, splits = preflight(projects, selected, ast, cfg, args)
     print(eligibility[['project', 'clean_nodes', 'defective_nodes', 'status', 'reason']].to_string(index=False), flush=True)
     paths = [args.ast_index, args.ast_node_vocab, args.cfg_index, args.cfg_node_vocab,
