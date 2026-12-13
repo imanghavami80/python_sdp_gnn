@@ -12,6 +12,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 import evaluate_ndg_within_project as runner
 from thesis_project.training.within_project import split_files, scale_from_training, InsufficientClassSupport
+from thesis_project.training import upstream
 from thesis_project.training.ndg import ProjectGraph, make_model
 from thesis_project.models import NDGEncoderConfig
 
@@ -163,9 +164,9 @@ def test_default_experiment_seed_is_43():
     assert runner.parse_args([]).seed == 43
 
 
-@pytest.mark.parametrize('pipeline', [runner.common.ast_pipeline, runner.common.cfg_pipeline])
+@pytest.mark.parametrize('view', ['ast', 'cfg'])
 @pytest.mark.parametrize('failure', ['loss', 'gradient'])
-def test_upstream_nonfinite_values_stop_before_optimizer_step(pipeline, failure):
+def test_upstream_nonfinite_values_stop_before_optimizer_step(view, failure):
     from torch_geometric.data import Data
 
     class TinyClassifier(torch.nn.Module):
@@ -179,18 +180,16 @@ def test_upstream_nonfinite_values_stop_before_optimizer_step(pipeline, failure)
     model = TinyClassifier()
     if failure == 'gradient':
         model.weight.register_hook(lambda grad: torch.full_like(grad, float('inf')))
-    batch = Data(x=torch.ones(2, 1), y=torch.tensor([0., 1.]),
-                 node_type_id=torch.zeros(2, dtype=torch.long),
-                 stmt_kind_id=torch.zeros(2, dtype=torch.long),
-                 invoke_kind_id=torch.zeros(2, dtype=torch.long),
-                 edge_index=torch.empty(2, 0, dtype=torch.long),
-                 edge_type=torch.empty(0, dtype=torch.long),
-                 batch=torch.arange(2))
+    fields = dict(node_type_id=torch.zeros(2, dtype=torch.long), edge_index=torch.empty(2, 0, dtype=torch.long))
+    if view == 'cfg':
+        fields.update(stmt_kind_id=torch.zeros(2, dtype=torch.long), invoke_kind_id=torch.zeros(2, dtype=torch.long),
+                      edge_type=torch.empty(0, dtype=torch.long))
+    batch = Data(x=torch.ones(2, 1), y=torch.tensor([0., 1.]), batch=torch.arange(2), **fields)
     criterion = torch.nn.BCEWithLogitsLoss()
     if failure == 'loss':
         criterion = lambda logits, targets: logits.sum() * float('nan')
     optimizer = torch.optim.AdamW(model.parameters(), lr=.01)
     with pytest.raises((ValueError, RuntimeError), match='[Nn]on-finite|non-finite'):
-        pipeline.run_epoch(model, [batch], criterion, torch.device('cpu'), optimizer)
+        upstream.run_epoch(model, [batch], criterion, torch.device('cpu'), optimizer)
     assert model.weight.item() == 1.
     assert not optimizer.state

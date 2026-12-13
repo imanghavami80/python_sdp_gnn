@@ -17,7 +17,7 @@ SCRIPTS_ROOT = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
-from cfg_training import extract_test_embeddings
+from thesis_project.training.upstream import encode_graphs
 from extract_promise_cfg import (
     EDGE_TYPE_TO_ID,
     annotate_cfg_roles,
@@ -128,7 +128,7 @@ def test_cfg_embedding_extraction_progress_loop_uses_batch_counter():
         row_idx=torch.tensor([7]),
     )
 
-    rows, embeddings = extract_test_embeddings(StubModel(), [batch], torch.device("cpu"), output_dim=4)
+    rows, embeddings = encode_graphs(StubModel(), [batch], torch.device("cpu"), output_dim=4)
 
     assert rows.tolist() == [7]
     assert embeddings.shape == (1, 4)

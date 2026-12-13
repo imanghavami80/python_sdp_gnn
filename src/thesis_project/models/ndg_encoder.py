@@ -1,4 +1,4 @@
-"""Multi-view relational GAT encoder for file-level dependency graphs."""
+"""Multi-view relational GAT encoder for class-level dependency graphs."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ class ViewProjection(nn.Module):
 
 
 class GatedMultiViewFusion(nn.Module):
-    """Project, mask, and weight the four independently learned file views."""
+    """Project, mask, and weight the four independently learned class views."""
 
     def __init__(self, ndg_dim: int, ast_dim: int, cfg_dim: int, hidden_dim: int,
                  dropout: float, metrics_view_dim: int) -> None:
@@ -141,7 +141,7 @@ class GatedMultiViewFusion(nn.Module):
 
 
 class NDGMultiViewRelationalGATEncoder(nn.Module):
-    """Return one gated relational GAT embedding per NDG file node."""
+    """Return one gated relational GAT embedding per NDG class node."""
 
     def __init__(self, config: NDGEncoderConfig) -> None:
         super().__init__()
@@ -210,7 +210,7 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
         ndg_node_x: Tensor | None = None,
         return_fusion_inputs: bool = False,
     ) -> Tensor | tuple[Tensor, dict[str, Tensor]]:
-        """Return one contextual embedding per NDG file node."""
+        """Return one contextual embedding per NDG class node."""
         num_nodes = metrics_x.size(0)
         if metrics_x.shape != (num_nodes, self.config.metrics_dim):
             raise ValueError("metrics_x has an unexpected shape")

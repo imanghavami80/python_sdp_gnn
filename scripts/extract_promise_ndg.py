@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract one typed file-level dependency graph per PROMISE project."""
+"""Extract one typed class-level dependency graph per PROMISE project."""
 
 from __future__ import annotations
 
@@ -9,16 +9,12 @@ import re
 import shutil
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
-import javalang
 import numpy as np
 import pandas as pd
-from javalang.ast import Node
 from java_source import analyze_sources
-from ndg_resolution import ProjectTypes, ScopedCalls, executables
 
 EDGE_TYPES = [
     "EXTENDS",
@@ -61,185 +57,6 @@ def sanitize_filename(value: str, max_len: int = 180) -> str:
 
     digest = hashlib.sha1(value.encode("utf-8")).hexdigest()[:12]
     return f"{safe[: max_len - 13]}_{digest}"
-
-
-def package_name(tree: Node) -> str:
-    package = getattr(tree, "package", None)
-    return str(package.name) if package is not None else ""
-
-
-def iter_reference_type_names(type_node: Any) -> Iterable[str]:
-    if type_node is None or isinstance(type_node, javalang.tree.BasicType):
-        return
-    if isinstance(type_node, str):
-        yield type_node
-        return
-    name = getattr(type_node, "name", None)
-    if name:
-        parts = [str(name)]
-        sub_type = getattr(type_node, "sub_type", None)
-        while sub_type is not None:
-            sub_name = getattr(sub_type, "name", None)
-            if sub_name:
-                parts.append(str(sub_name))
-            sub_type = getattr(sub_type, "sub_type", None)
-        yield ".".join(parts)
-    for argument in getattr(type_node, "arguments", None) or []:
-        yield from iter_reference_type_names(getattr(argument, "type", None))
-
-
-@dataclass
-class TypeResolver:
-    package: str
-    explicit_imports: dict[str, str]
-    wildcard_imports: list[str]
-    known_source_types: set[str]
-    simple_to_types: dict[str, set[str]]
-    static_imports: list[tuple[str, bool]] = field(default_factory=list)
-    enclosing_type: str = ""
-    type_parameters: frozenset[str] = frozenset()
-
-    def resolve(self, raw_name: str | None) -> str | None:
-        if not raw_name:
-            return None
-        name = str(raw_name).strip()
-        if not name:
-            return None
-        name = name.replace("[]", "").replace("$", ".")
-        if name.split(".")[0] in self.type_parameters:
-            return None
-
-        if name in self.known_source_types and ("." in name or not self.package):
-            return name
-        prefix = self.enclosing_type
-        while prefix and prefix != self.package:
-            candidate = f"{prefix}.{name}"
-            if candidate in self.known_source_types:
-                return candidate
-            prefix = prefix.rpartition(".")[0]
-        first, _, rest = name.partition(".")
-        if first in self.explicit_imports:
-            candidate = self.explicit_imports[first] + ("." + rest if rest else "")
-            # An explicit external import must not fall through to a project type.
-            return candidate if candidate in self.known_source_types else None
-        local = f"{self.package}.{name}" if self.package else name
-        if local in self.known_source_types:
-            return local
-        candidates = {f"{prefix}.{name}" for prefix in self.wildcard_imports}
-        candidates &= self.known_source_types
-        return next(iter(candidates)) if len(candidates) == 1 else None
-
-
-@dataclass
-class DependencyCollector:
-    node_names: set[str]
-    relations: set[tuple[str, str, str]] = field(default_factory=set)
-    unresolved: list[dict[str, Any]] = field(default_factory=list)
-    type_files: dict[str, str] = field(default_factory=dict)
-
-    def add(self, source_name: str, target_name: str | None, edge_type: str) -> None:
-        if target_name is None:
-            return
-        target_name = self.type_files.get(target_name, target_name)
-        if target_name not in self.node_names:
-            return
-        if source_name == target_name:
-            return
-        self.relations.add((source_name, target_name, edge_type))
-
-
-def build_type_resolver(
-    tree: Node,
-    known_source_types: set[str],
-    simple_to_types: dict[str, set[str]],
-) -> TypeResolver:
-    explicit_imports: dict[str, str] = {}
-    wildcard_imports: list[str] = []
-    static_imports: list[tuple[str, bool]] = []
-    for imported in getattr(tree, "imports", None) or []:
-        path = str(imported.path)
-        if imported.static:
-            static_imports.append((path, bool(imported.wildcard)))
-            continue
-        if imported.wildcard:
-            wildcard_imports.append(path)
-        else:
-            explicit_imports[path.split(".")[-1]] = path
-    return TypeResolver(
-        package=package_name(tree),
-        explicit_imports=explicit_imports,
-        wildcard_imports=wildcard_imports,
-        known_source_types=known_source_types,
-        simple_to_types=simple_to_types,
-        static_imports=static_imports,
-    )
-
-
-def emit_type_dependencies(
-    collector: DependencyCollector,
-    resolver: TypeResolver,
-    source_name: str,
-    type_node: Any,
-    edge_type: str,
-) -> None:
-    for type_name in iter_reference_type_names(type_node):
-        target = resolver.resolve(type_name)
-        if target is None:
-            collector.unresolved.append({"source_name": source_name, "type_name": type_name,
-                                         "edge_type": edge_type, "reason": "external_or_unresolved_type"})
-        collector.add(source_name, target, edge_type)
-
-
-def extract_file_dependencies(
-    source_name: str,
-    tree: Node,
-    resolver: TypeResolver,
-    collector: DependencyCollector,
-    project_types: ProjectTypes,
-) -> None:
-    type_declaration_classes = (
-        javalang.tree.ClassDeclaration,
-        javalang.tree.InterfaceDeclaration,
-        javalang.tree.EnumDeclaration,
-    )
-    for _, declaration in tree:
-        if not isinstance(declaration, type_declaration_classes):
-            continue
-        if id(declaration) not in project_types.by_node:
-            continue
-        info = project_types.types[project_types.by_node[id(declaration)]]
-        resolver = info.resolver
-
-        extends = getattr(declaration, "extends", None)
-        extends_nodes = extends if isinstance(extends, list) else [extends]
-        for type_node in extends_nodes:
-            emit_type_dependencies(collector, resolver, source_name, type_node, "EXTENDS")
-        for type_node in getattr(declaration, "implements", None) or []:
-            emit_type_dependencies(collector, resolver, source_name, type_node, "IMPLEMENTS")
-
-        for field_decl in getattr(declaration, "fields", None) or []:
-            emit_type_dependencies(collector, resolver, source_name, field_decl.type, "FIELD_TYPE")
-
-        for executable in executables(declaration):
-            method_resolver = replace(resolver, type_parameters=resolver.type_parameters | {
-                p.name for p in getattr(executable, "type_parameters", None) or []
-            })
-            for parameter in getattr(executable, "parameters", None) or []:
-                emit_type_dependencies(collector, method_resolver, source_name, parameter.type, "PARAMETER_TYPE")
-            emit_type_dependencies(collector, method_resolver, source_name, getattr(executable, "return_type", None), "RETURN_TYPE")
-
-        ScopedCalls(project_types, info, collector).run()
-
-    for path, creator in tree.filter(javalang.tree.ClassCreator):
-        enclosing = next((n for n in reversed(path) if isinstance(n, Node) and id(n) in project_types.by_node), None)
-        if enclosing is not None:
-            creator_resolver = project_types.types[project_types.by_node[id(enclosing)]].resolver
-            for parent in path:
-                if isinstance(parent, (javalang.tree.MethodDeclaration, javalang.tree.ConstructorDeclaration)):
-                    creator_resolver = replace(creator_resolver, type_parameters=creator_resolver.type_parameters | {
-                        p.name for p in getattr(parent, "type_parameters", None) or []
-                    })
-            emit_type_dependencies(collector, creator_resolver, source_name, creator.type, "OBJECT_CREATION")
 
 
 def prepare_output_dirs(output_dir: Path, clean: bool) -> tuple[Path, Path]:
@@ -308,7 +125,7 @@ def validate_graph(
     if edge_type.size and (edge_type.min() < 0 or edge_type.max() >= len(EDGE_TYPES)):
         issues.append({"dataset_name": dataset_name, "issue": "edge_type contains unsupported ids"})
     if any(edge["source"] == edge["target"] for edge in edges):
-        issues.append({"dataset_name": dataset_name, "issue": "File-level self edge found"})
+        issues.append({"dataset_name": dataset_name, "issue": "Class-level self edge found"})
     typed_keys = {(edge["source"], edge["target"], edge["edge_type"]) for edge in edges}
     if len(typed_keys) != len(edges):
         issues.append({"dataset_name": dataset_name, "issue": "Duplicate typed edge found"})

@@ -144,7 +144,7 @@ def select_f1_threshold(labels: np.ndarray, probabilities: np.ndarray) -> float:
 
 
 def evaluate(model: NDGNodeClassifier, graph: ProjectGraph) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return one embedding, probability, and label per file node."""
+    """Return one embedding, probability, and label per class node."""
     model.eval()
     with torch.no_grad():
         embeddings = model.encode(**model_inputs(graph))

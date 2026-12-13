@@ -87,7 +87,7 @@ of which nodes influenced pooling more strongly.
 
 ## Consumers
 
-- `scripts/ast_training.py`
+- `src/thesis_project/training/upstream.py`
 - `scripts/evaluate_ndg_within_project.py`
 
 ## Extension Rules

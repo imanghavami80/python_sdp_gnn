@@ -1,18 +1,60 @@
-"""Fixed, compact AST syntax schema shared by extraction and the encoder."""
+"""Fixed, compact AST syntax schema shared by extraction and the encoder.
 
-import inspect
-import javalang.tree as tree
-from javalang.ast import Node
+NODE_TYPES and ROLES are frozen lists. They are the union of the native JavaParser 3.28.2
+names and the names of the retired javalang parser. The legacy names are kept only
+so that vocabulary IDs, and therefore trained models, stay unchanged.
+"""
 
-NODE_TYPES = sorted(name for name, cls in vars(tree).items()
-                    if inspect.isclass(cls) and issubclass(cls, Node) and cls is not Node)
-ROLES = ["ROOT", "UNKNOWN"] + sorted({attr for name in NODE_TYPES
-                                       for attr in getattr(tree, name).attrs})
-# Native JavaParser 3.28.2 syntax; legacy names remain readable for older graphs.
-JAVA_NODE_TYPES = """AnnotationDeclaration AnnotationExpr AnnotationMemberDeclaration ArrayAccessExpr ArrayCreationExpr ArrayCreationLevel ArrayInitializerExpr ArrayType AssertStmt AssignExpr BinaryExpr BlockComment BlockStmt BodyDeclaration BooleanLiteralExpr BreakStmt CallableDeclaration CastExpr CatchClause CharLiteralExpr ClassExpr ClassOrInterfaceDeclaration ClassOrInterfaceType Comment CompactConstructorDeclaration CompilationUnit ComponentPatternExpr ConditionalExpr ConstructorDeclaration ContinueStmt DoStmt DoubleLiteralExpr EmptyStmt EnclosedExpr EnumConstantDeclaration EnumDeclaration ExplicitConstructorInvocationStmt Expression ExpressionStmt FieldAccessExpr FieldDeclaration ForEachStmt ForStmt IfStmt ImportDeclaration InitializerDeclaration InstanceOfExpr IntegerLiteralExpr IntersectionType JavadocComment LabeledStmt LambdaExpr LineComment LiteralExpr LiteralStringValueExpr LocalClassDeclarationStmt LocalRecordDeclarationStmt LongLiteralExpr MarkdownComment MarkerAnnotationExpr MatchAllPatternExpr MemberValuePair MethodCallExpr MethodDeclaration MethodReferenceExpr Modifier ModuleDeclaration ModuleDirective ModuleExportsDirective ModuleOpensDirective ModuleProvidesDirective ModuleRequiresDirective ModuleUsesDirective Name NameExpr Node NormalAnnotationExpr NullLiteralExpr ObjectCreationExpr PackageDeclaration Parameter PatternExpr PrimitiveType ReceiverParameter RecordDeclaration RecordPatternExpr ReferenceType ReturnStmt SimpleName SingleMemberAnnotationExpr Statement StringLiteralExpr SuperExpr SwitchEntry SwitchExpr SwitchStmt SynchronizedStmt TextBlockLiteralExpr ThisExpr ThrowStmt TraditionalJavadocComment TryStmt Type TypeDeclaration TypeExpr TypeParameter TypePatternExpr UnaryExpr UnionType UnknownType UnparsableStmt VarType VariableDeclarationExpr VariableDeclarator VoidType WhileStmt WildcardType YieldStmt""".split()
-JAVA_ROLES = """annotations anonymousClassBody arguments body catchClauses check classBody classDeclaration comment compare componentType condition defaultValue dimension directives elementType elements elseExpr elseStmt entries expression extendedType extendedTypes finallyBlock guard implementedTypes imports index initialization initializer inner iterable label labels left levels memberValue members message modifiers module moduleNames name packageDeclaration pairs parameter parameters pattern patternList permittedTypes qualifier receiverParameter recordDeclaration resources right scope selector statement statements superType target thenExpr thenStmt thrownExceptions tryBlock type typeArguments typeBound typeName typeParameters types update value values varArgsAnnotations variable variables with""".split()
-NODE_TYPES = sorted(set(NODE_TYPES) | set(JAVA_NODE_TYPES))
-ROLES = ["ROOT", "UNKNOWN"] + sorted((set(ROLES) | set(JAVA_ROLES)) - {"ROOT", "UNKNOWN"})
+NODE_TYPES = """
+Annotation AnnotationDeclaration AnnotationExpr AnnotationMemberDeclaration AnnotationMethod
+ArrayAccessExpr ArrayCreationExpr ArrayCreationLevel ArrayCreator ArrayInitializer
+ArrayInitializerExpr ArraySelector ArrayType AssertStatement AssertStmt AssignExpr Assignment
+BasicType BinaryExpr BinaryOperation BlockComment BlockStatement BlockStmt BodyDeclaration
+BooleanLiteralExpr BreakStatement BreakStmt CallableDeclaration Cast CastExpr CatchClause
+CatchClauseParameter CharLiteralExpr ClassCreator ClassDeclaration ClassExpr
+ClassOrInterfaceDeclaration ClassOrInterfaceType ClassReference Comment
+CompactConstructorDeclaration CompilationUnit ComponentPatternExpr ConditionalExpr
+ConstantDeclaration ConstructorDeclaration ContinueStatement ContinueStmt Creator Declaration
+DoStatement DoStmt Documented DoubleLiteralExpr ElementArrayValue ElementValuePair EmptyStmt
+EnclosedExpr EnhancedForControl EnumBody EnumConstantDeclaration EnumDeclaration
+ExplicitConstructorInvocation ExplicitConstructorInvocationStmt Expression ExpressionStmt
+FieldAccessExpr FieldDeclaration ForControl ForEachStmt ForStatement ForStmt FormalParameter
+IfStatement IfStmt Import ImportDeclaration InferredFormalParameter InitializerDeclaration
+InnerClassCreator InstanceOfExpr IntegerLiteralExpr InterfaceDeclaration IntersectionType
+Invocation JavadocComment LabeledStmt LambdaExpr LambdaExpression LineComment Literal
+LiteralExpr LiteralStringValueExpr LocalClassDeclarationStmt LocalRecordDeclarationStmt
+LocalVariableDeclaration LongLiteralExpr MarkdownComment MarkerAnnotationExpr
+MatchAllPatternExpr Member MemberReference MemberValuePair MethodCallExpr MethodDeclaration
+MethodInvocation MethodReference MethodReferenceExpr Modifier ModuleDeclaration ModuleDirective
+ModuleExportsDirective ModuleOpensDirective ModuleProvidesDirective ModuleRequiresDirective
+ModuleUsesDirective Name NameExpr Node NormalAnnotationExpr NullLiteralExpr ObjectCreationExpr
+PackageDeclaration Parameter PatternExpr Primary PrimitiveType ReceiverParameter
+RecordDeclaration RecordPatternExpr ReferenceType ReturnStatement ReturnStmt SimpleName
+SingleMemberAnnotationExpr Statement StatementExpression StringLiteralExpr
+SuperConstructorInvocation SuperExpr SuperMemberReference SuperMethodInvocation SwitchEntry
+SwitchExpr SwitchStatement SwitchStatementCase SwitchStmt SynchronizedStatement SynchronizedStmt
+TernaryExpression TextBlockLiteralExpr This ThisExpr ThrowStatement ThrowStmt
+TraditionalJavadocComment TryResource TryStatement TryStmt Type TypeArgument TypeDeclaration
+TypeExpr TypeParameter TypePatternExpr UnaryExpr UnionType UnknownType UnparsableStmt VarType
+VariableDeclaration VariableDeclarationExpr VariableDeclarator VoidClassReference VoidType
+WhileStatement WhileStmt WildcardType YieldStmt
+""".split()
+ROLES = """
+ROOT UNKNOWN annotations anonymousClassBody arguments block body case cases catchClauses catches
+check classBody classDeclaration comment compare componentType condition constants
+constructor_type_arguments control declarations declarators default defaultValue dimension
+dimensions directives documentation element elementType elements elseExpr elseStmt
+else_statement entries expression expressionl extendedType extendedTypes extends finallyBlock
+finally_block goto guard if_false if_true implementedTypes implements imports index init
+initialization initializer initializers inner iterable label labels left levels lock member
+memberValue members message method modifiers module moduleNames name operandl operandr operator
+package packageDeclaration pairs parameter parameters path pattern patternList pattern_type
+permittedTypes postfix_operators prefix_operators qualifier receiverParameter recordDeclaration
+resources return_type right scope selector selectors statement statements static sub_type
+superType target thenExpr thenStmt then_statement thrownExceptions throws tryBlock type
+typeArguments typeBound typeName typeParameters type_arguments type_parameters types update
+value values var varArgsAnnotations varargs variable variables wildcard with
+""".split()
 OPERATORS = ["NONE", "UNKNOWN", "=", "+", "-", "*", "/", "%", "==", "!=",
              "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<", ">>", ">>>",
              "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", ">>>=",
