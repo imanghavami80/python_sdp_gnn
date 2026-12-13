@@ -114,8 +114,16 @@ it is also tested together with A. The best method is then confirmed once on the
 - **Commits:** one per accepted change.
 
 ### Step 8: NDG inputs (M7, M8)
-- M7: test `--ndg-node-input {dependencies,dependencies+metrics}`.
-- M8: test edge-multiplicity features (needs an NDG re-extraction that keeps the counts).
+- Fixed before any run. Both options change only the NDG/fusion stage, so they reuse the step-1
+  AST/CFG encoders, and each is tested alone against the step-3 defaults, for both models:
+  - M7 `--ndg-node-input dependencies+metrics`: the NDG node input is the 19-value dependency
+    signature concatenated with the 20 training-scaled PROMISE metrics.
+  - M8 `--ndg-edge-counts outputs/promise/ndg_v2/graph_index.csv`: each NDG edge attribute is
+    the type embedding plus log(1 + number of references); inverse edges share the count. Counts
+    come from the step-8 re-extraction, accepted only if its edges are byte-identical to the
+    audited NDG.
+  - Usual rule per option (both models keep F1, lose at most 0.005 MCC). If both pass, the
+    combination is run once and kept only if it passes the same rule.
 - Fix the for-loop scope leak found in step 2: JavaParser keeps a `for` variable visible after
   the loop, so a later same-named field call gets the wrong target. The fix goes into
   `JavaSourceAnalyzer.java` and is applied in the same NDG re-extraction.

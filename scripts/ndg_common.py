@@ -8,7 +8,7 @@ import json
 import random
 import hashlib
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -47,6 +47,26 @@ class BaseNDGProject:
     y: np.ndarray
     edge_index: np.ndarray
     edge_type: np.ndarray
+    edge_count: np.ndarray | None = None  # references per edge (forward and inverse), optional
+
+
+def attach_edge_counts(projects: dict[str, "BaseNDGProject"], counts_index: Path,
+                       num_forward_relations: int) -> None:
+    """Add per-edge reference counts from a re-extraction whose edges equal the audited ones."""
+    index = pd.read_csv(counts_index).set_index("dataset_name")
+    if "edge_count_npy" not in index:
+        raise ValueError(f"{counts_index} has no edge counts; rerun scripts/extract_promise_ndg.py")
+    for name, project in list(projects.items()):
+        row = index.loc[name]
+        forward_index = np.load(row["edge_index_npy"]).astype(np.int64)
+        forward_type = np.load(row["edge_type_npy"]).astype(np.int64)
+        edge_index, edge_type = add_inverse_relations(forward_index, forward_type, num_forward_relations)
+        if not (np.array_equal(edge_index, project.edge_index) and np.array_equal(edge_type, project.edge_type)):
+            raise ValueError(f"Edge counts in {counts_index} belong to different edges for {name}")
+        count = np.load(row["edge_count_npy"]).astype(np.float32)
+        if count.shape != forward_type.shape or (count < 1).any():
+            raise ValueError(f"Invalid edge counts for {name}")
+        projects[name] = replace(project, edge_count=np.concatenate([count, count]))
 
 
 def validate_cfg_inputs(index_path: Path, edge_vocab: dict[str, int]) -> None:
@@ -259,6 +279,7 @@ def assemble_ndgs(
             edge_index=torch.from_numpy(base.edge_index),
             edge_type=torch.from_numpy(base.edge_type),
             ndg_node_x=torch.from_numpy(ndg_node_x),
+            edge_count=None if base.edge_count is None else torch.from_numpy(base.edge_count),
         )
     return graphs
 

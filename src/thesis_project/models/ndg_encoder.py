@@ -32,6 +32,7 @@ class NDGEncoderConfig:
     fusion_temperature: float = 0.2
     fusion_momentum: float = 0.8
     fusion_routing: str = "cluster"
+    edge_count_feature: bool = False  # append log(1 + references) to each edge attribute
 
     def __post_init__(self) -> None:
         for name in ("metrics_dim", "ast_dim", "cfg_dim", "num_edge_types", "hidden_dim", "output_dim"):
@@ -157,7 +158,7 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
                     heads=config.heads,
                     concat=True,
                     dropout=config.attention_dropout,
-                    edge_dim=config.edge_type_embedding_dim,
+                    edge_dim=config.edge_type_embedding_dim + int(config.edge_count_feature),
                     add_self_loops=False,
                 )
                 for _ in range(config.num_layers)
@@ -209,6 +210,7 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
         return_attention: bool = False,
         ndg_node_x: Tensor | None = None,
         return_fusion_inputs: bool = False,
+        edge_count: Tensor | None = None,
     ) -> Tensor | tuple[Tensor, dict[str, Tensor]]:
         """Return one contextual embedding per NDG class node."""
         num_nodes = metrics_x.size(0)
@@ -237,6 +239,12 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
         view_weights = metrics_x.new_zeros((num_nodes, self.late_fusion.num_views))
         layer_outputs = [h]
         edge_attr = self.edge_type_embedding(edge_type.long())
+        if self.config.edge_count_feature:
+            if edge_count is None or edge_count.shape != edge_type.shape or (edge_count < 1).any():
+                raise ValueError("Edge counts (>= 1, one per edge) are required by this configuration")
+            edge_attr = torch.cat([edge_attr, torch.log1p(edge_count.to(edge_attr.dtype)).unsqueeze(-1)], dim=-1)
+        elif edge_count is not None:
+            raise ValueError("Edge counts were given but the model does not use them")
         attention: dict[str, Tensor] = {
             "view_weights": view_weights.detach(),
         }
