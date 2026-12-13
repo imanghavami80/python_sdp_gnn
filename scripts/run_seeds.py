@@ -60,7 +60,7 @@ def is_finished(directory: Path) -> bool:
 
 def run(args: argparse.Namespace) -> None:
     root = args.root if args.root.is_absolute() else REPO_ROOT / args.root
-    extra = [item for item in args.extra if item != "--"]
+    extra = args.extra
     for seed in args.seeds:
         for model in args.models:
             directory = run_directory(root, model, seed)
@@ -221,9 +221,13 @@ def summarize(args: argparse.Namespace) -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Everything after a literal ``--`` is passed to the evaluator unchanged."""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    extra = argv[argv.index("--") + 1:] if "--" in argv else []
+    argv = argv[:argv.index("--")] if "--" in argv else argv
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    runner = commands.add_parser("run", help="Train models for several seeds.")
+    runner = commands.add_parser("run", help="Train models for several seeds. Evaluator arguments follow --.")
     runner.add_argument("--root", type=Path, required=True, help="Experiment folder, e.g. outputs/promise/multiseed/step1")
     runner.add_argument("--seeds", type=parse_seeds, default=list(DEV_SEEDS), help="'dev', 'final' or comma-separated")
     runner.add_argument("--models", nargs="+", choices=sorted(MODEL_FLAGS), default=["baseline", "cluster"])
@@ -231,13 +235,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     runner.add_argument("--reuse-upstream-root", type=Path, default=None,
                         help="Experiment folder whose baseline/seed_<seed> AST/CFG encoders are reused "
                              "(they are identical for every fusion model of a seed)")
-    runner.add_argument("extra", nargs=argparse.REMAINDER, help="Evaluator arguments after --")
     summary = commands.add_parser("summarize", help="Summarize finished runs across seeds.")
     summary.add_argument("--group", action="append", required=True, help="LABEL=PATH to a folder of seed_* runs")
     summary.add_argument("--reference", help="Label used for paired differences")
     summary.add_argument("--output", type=Path, required=True, help="Output path without suffix (.md and .json written)")
     summary.add_argument("--title", default="Multi-seed comparison")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "run":
+        args.extra = extra
+    elif extra:
+        parser.error("Evaluator arguments after -- are only valid with 'run'")
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:

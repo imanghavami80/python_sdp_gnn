@@ -63,7 +63,7 @@ def test_end_to_end_masking_and_checkpoint(tmp_path, monkeypatch, fusion):
     index = pd.DataFrame(dict(dataset_name='p',name=names,label=base.y))
     lookup = {('p',name):rng.normal(size=8).astype('float32') for name in names}
     config = NDGEncoderConfig(metrics_dim=4,ast_dim=8,cfg_dim=8,num_edge_types=2,hidden_dim=8,output_dim=8,heads=2,dropout=0.,ndg_node_dim=7,fusion_method=fusion)
-    args = runner.parse_args(['--fusion',fusion,'--ndg-epochs','4','--patience','2','--embedding-dim','8','--hidden-dim','8'])
+    args = runner.parse_args(['--fusion',fusion,'--ndg-epochs','4','--min-epochs','2','--patience','2','--embedding-dim','8','--hidden-dim','8'])
     args.ndg_node_feature_names = [f'feature_{i}' for i in range(7)]
     calls=[]
 

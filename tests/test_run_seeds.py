@@ -51,3 +51,11 @@ def test_seed_presets():
     assert run_seeds.parse_seeds("dev") == list(run_seeds.DEV_SEEDS)
     assert run_seeds.parse_seeds("1,2") == [1, 2]
     assert not set(run_seeds.DEV_SEEDS) & set(run_seeds.FINAL_SEEDS)
+
+
+def test_runner_options_before_double_dash_are_not_forwarded():
+    args = run_seeds.parse_args(["run", "--root", "x", "--reuse-upstream-root", "y", "--seeds", "1",
+                                 "--", "--threshold", "fixed"])
+    assert str(args.reuse_upstream_root) == "y" and args.seeds == [1]
+    assert args.extra == ["--threshold", "fixed"]
+    assert run_seeds.parse_args(["run", "--root", "x"]).extra == []
