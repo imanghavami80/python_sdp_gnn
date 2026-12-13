@@ -86,8 +86,30 @@ def scale_from_training(graph, indices):
                    ndg_node_x=ndg_node), params
 
 
+SELECTION_WINDOW = 3  # epochs averaged by the 'smoothed' rule
+EMA_DECAY = 0.9  # per optimizer step; fixed before evaluation, not tuned
+
+
 def train_masked(model, graph, train_indices, validation_indices, args):
-    """Full graph forward passes; training and validation labels selected explicitly."""
+    """Full graph forward passes; training and validation labels selected explicitly.
+
+    Checkpoint selection (``args.selection``):
+      - ``loss``: the epoch with the lowest validation loss (original rule);
+      - ``smoothed``: the epoch whose trailing mean validation loss over
+        ``SELECTION_WINDOW`` epochs is lowest;
+      - ``ema``: an exponential moving average of the weights is evaluated and
+        selected by its validation loss.
+    No checkpoint before ``args.min_epochs`` is eligible, and patience counts
+    only eligible epochs. ``args.threshold`` is ``val_f1`` (maximize validation
+    F1) or ``fixed`` (0.5, matching the class-balanced loss).
+    """
+    selection = getattr(args, 'selection', 'loss')
+    min_epochs = getattr(args, 'min_epochs', 1)
+    threshold_rule = getattr(args, 'threshold', 'val_f1')
+    if selection not in {'loss', 'smoothed', 'ema'} or threshold_rule not in {'val_f1', 'fixed'}:
+        raise ValueError('Unknown checkpoint selection or threshold rule')
+    if not 1 <= min_epochs <= args.epochs:
+        raise ValueError('min_epochs must be between 1 and the number of epochs')
     train = torch.as_tensor(train_indices, device=graph.y.device, dtype=torch.long)
     val = torch.as_tensor(validation_indices, device=graph.y.device, dtype=torch.long)
     if not len(train) or not len(val) or set(train.tolist()) & set(val.tolist()):
@@ -104,7 +126,8 @@ def train_masked(model, graph, train_indices, validation_indices, args):
     routing_weights = None
     if router is not None:
         routing_weights = initialize_fusion(model, graph, train, args.seed)
-    history = []
+    ema = None
+    history, val_losses = [], []
     for epoch in range(1, args.epochs+1):
         model.train()
         optimizer.zero_grad(set_to_none=True)
@@ -123,6 +146,7 @@ def train_masked(model, graph, train_indices, validation_indices, args):
             val_loss = float(criterion(model(**inputs)[val], graph.y[val]))
         if not np.isfinite(val_loss):
             raise ValueError('Non-finite validation loss')
+        val_losses.append(val_loss)
         row = dict(epoch=epoch, train_loss=float(loss.detach()), validation_loss=val_loss)
         if router is not None:
             with torch.no_grad():
@@ -131,11 +155,23 @@ def train_masked(model, graph, train_indices, validation_indices, args):
                 row.update(routing_entropy=float(-(q * q.clamp_min(1e-8).log()).sum(1).mean()),
                            active_hard_clusters=int(q.argmax(1).unique().numel()))
                 row.update({f'cluster_{i}_soft_mass': float(value) for i, value in enumerate(mass)})
+        candidate = None
+        if selection == 'loss':
+            score = val_loss
+        elif selection == 'smoothed':
+            score = float(np.mean(val_losses[-SELECTION_WINDOW:]))
+        else:
+            ema = update_ema(ema, model)
+            score, candidate = evaluate_ema(model, ema, inputs, criterion, val, graph.y)
+        if selection != 'loss':
+            row['selection_score'] = score
         history.append(row)
         print(f'ndg_epoch={epoch:03d} train_loss={float(loss.detach()):.4f} val_loss={val_loss:.4f}', flush=True)
-        if val_loss < best_loss-args.min_delta:
-            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-            best_loss, best_epoch, stale = val_loss, epoch, 0
+        if epoch < min_epochs:
+            continue
+        if score < best_loss-args.min_delta:
+            best_state = candidate or {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            best_loss, best_epoch, stale = score, epoch, 0
         else:
             stale += 1
         if stale >= args.patience:
@@ -146,8 +182,37 @@ def train_masked(model, graph, train_indices, validation_indices, args):
     model.eval()
     with torch.no_grad():
         probabilities = torch.sigmoid(model(**inputs)[val]).cpu().numpy()
-    threshold = select_f1_threshold(graph.y[val].cpu().numpy(), probabilities)
+    if threshold_rule == 'fixed':
+        threshold = 0.5
+    else:
+        threshold = select_f1_threshold(graph.y[val].cpu().numpy(), probabilities)
     return best_epoch, threshold, history
+
+
+def update_ema(ema, model, decay=EMA_DECAY):
+    """Average parameters over optimizer steps, starting from the first trained weights."""
+    with torch.no_grad():
+        current = {name: p.detach().clone() for name, p in model.named_parameters()}
+        if ema is None:
+            return current
+        return {name: decay * ema[name] + (1 - decay) * value for name, value in current.items()}
+
+
+def evaluate_ema(model, ema, inputs, criterion, val, y):
+    """Validation loss and full state of the averaged weights; live weights are restored."""
+    params = dict(model.named_parameters())
+    live = {name: p.detach().clone() for name, p in params.items()}
+    with torch.no_grad():
+        for name, p in params.items():
+            p.copy_(ema[name])
+        model.eval()
+        loss = float(criterion(model(**inputs)[val], y[val]))
+        state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        for name, p in params.items():
+            p.copy_(live[name])
+    if not np.isfinite(loss):
+        raise ValueError('Non-finite validation loss')
+    return loss, state
 
 
 def initialize_fusion(model, graph, train_indices, seed):

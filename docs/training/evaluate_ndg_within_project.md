@@ -31,11 +31,14 @@ stops before training if a selected project is ineligible.
    projections, fusion and binary head using training nodes' labels. Weighted
    binary cross entropy uses the training clean/defective ratio as positive weight.
    AdamW and gradient clipping at norm 5 are used for this stage.
-5. **Selection:** keep the checkpoint with the best validation loss, using
-   patience and minimum improvement. Cluster models save the matching centroid
-   state. There is no retraining on train+validation after selection.
-6. **Threshold:** maximize F1 on validation probabilities; candidates are their
-   unique values plus 0.5, with ties resolved closest to 0.5.
+5. **Selection:** keep an exponential moving average (EMA, decay 0.9) of the NDG/fusion
+   weights and select the averaged state with the lowest validation loss, from epoch 10
+   onward, with patience and minimum improvement. Cluster models save the matching
+   centroid state. There is no retraining on train+validation after selection.
+   `--selection loss --min-epochs 1` restores the original rule.
+6. **Threshold:** a fixed 0.5, which matches the class-balanced loss.
+   `--threshold val_f1` restores the original rule (maximize validation F1).
+   See [step 3](../../experiments/devseeds_step3_selection.md) for why the defaults changed.
 7. **Test:** evaluate the selected checkpoint/threshold on held-out class labels.
    Test labels are hidden from training/model-selection code, including upstream
    encoder loaders. No test-driven checkpoint or threshold selection occurs.
@@ -54,6 +57,7 @@ only. See [cluster fusion](../features/cluster_fusion.md) for the router details
 | AST / CFG maximum epochs | 50 each |
 | NDG / fusion maximum epochs | 100 |
 | Patience / minimum validation-loss improvement | 10 / 0.0001 |
+| NDG/fusion selection / minimum epoch / threshold | EMA (0.9) / 10 / 0.5 |
 | Learning rate / weight decay | 0.001 / 0.0001 |
 | Hidden / embedding width | 128 / 128 |
 | AST / CFG / NDG layers | 3 / 3 / 2 |

@@ -145,6 +145,9 @@ def ndg_args(args: argparse.Namespace) -> SimpleNamespace:
         lr=args.lr,
         weight_decay=args.weight_decay,
         dropout=args.dropout,
+        selection=args.selection,
+        min_epochs=args.min_epochs,
+        threshold=args.threshold,
     )
 
 
