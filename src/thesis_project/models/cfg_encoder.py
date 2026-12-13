@@ -1,4 +1,4 @@
-"""Edge-aware GAT encoder for file-level control-flow graphs."""
+"""Edge-aware GAT encoder for class-level control-flow graphs."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ class CFGEncoderConfig:
 
 
 class CFGEdgeAwareGATEncoder(nn.Module):
-    """Return one embedding per exception-aware file-level CFG."""
+    """Return one embedding per exception-aware class-level CFG."""
 
     def __init__(self, config: CFGEncoderConfig) -> None:
         super().__init__()

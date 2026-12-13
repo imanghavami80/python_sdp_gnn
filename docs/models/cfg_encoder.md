@@ -88,7 +88,7 @@ Each graph produces one class embedding.
 
 ## Consumers
 
-- `scripts/cfg_training.py`
+- `src/thesis_project/training/upstream.py`
 - `scripts/evaluate_ndg_within_project.py`
 
 ## Extension Rules

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract one exception-aware file-level CFG per mapped PROMISE Java file."""
+"""Extract one exception-aware class-level CFG per mapped PROMISE class."""
 
 from __future__ import annotations
 

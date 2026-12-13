@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract one filtered AST graph per mapped PROMISE Java file."""
+"""Extract one class-scoped JavaParser AST graph per mapped PROMISE class."""
 
 from __future__ import annotations
 
@@ -13,12 +13,10 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Sequence
 
-import javalang
 import numpy as np
 import pandas as pd
-from javalang.ast import Node
 from java_source import analyze_sources
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -26,9 +24,8 @@ from thesis_project.features.ast_schema import (
     NODE_TYPES, ROLES, OPERATORS, LITERALS, UNARY, FEATURE_DIM, FEATURE_NAMES, literal_category,
 )
 
-IMPORTANT_NODE_TYPES = set(NODE_TYPES)
 NODE_TYPE_EMBEDDING_DIM = 32
-NODE_TYPE_TO_ID = {node_type: i for i, node_type in enumerate(sorted(IMPORTANT_NODE_TYPES))}
+NODE_TYPE_TO_ID = {node_type: i for i, node_type in enumerate(sorted(NODE_TYPES))}
 STRUCTURAL_FEATURE_DIM = FEATURE_DIM
 MODEL_NODE_FEATURE_DIM = NODE_TYPE_EMBEDDING_DIM + STRUCTURAL_FEATURE_DIM - 3 + 3 * 8
 
@@ -49,27 +46,6 @@ class KeptNode:
     postfix: tuple[str, ...] = ()
 
 
-def iter_children(node: Node) -> Iterable[Node]:
-    for child in node.children:
-        if isinstance(child, Node):
-            yield child
-        elif isinstance(child, (list, tuple)):
-            for item in child:
-                if isinstance(item, Node):
-                    yield item
-
-
-def infer_text_hint(node: Node) -> str:
-    for attr in ("name", "member", "value", "qualifier"):
-        if hasattr(node, attr):
-            value = getattr(node, attr)
-            if value is not None:
-                text = str(value)
-                if text:
-                    return text[:80]
-    return ""
-
-
 def sanitize_filename(value: str, max_len: int = 180) -> str:
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
     if len(safe) <= max_len:
@@ -80,63 +56,6 @@ def sanitize_filename(value: str, max_len: int = 180) -> str:
 
 def graph_id(dataset_name: str, class_name: str) -> str:
     return f"{dataset_name}::{class_name}"
-
-
-def is_important(node: Node) -> bool:
-    return type(node).__name__ in IMPORTANT_NODE_TYPES
-
-
-def extract_filtered_tree(root: Node) -> tuple[list[KeptNode], list[tuple[int, int]]]:
-    kept_nodes: list[KeptNode] = []
-    edges: list[tuple[int, int]] = []
-    stack = [(root, 0, None, 0, "ROOT", 1)]
-
-    while stack:
-        node, depth, nearest_kept_parent, sibling_index, role, sibling_count = stack.pop()
-        node_type = type(node).__name__
-        current_kept_id = nearest_kept_parent
-
-        if is_important(node):
-            current_kept_id = len(kept_nodes)
-            kept_nodes.append(
-                KeptNode(
-                    node_id=current_kept_id,
-                    node_type=node_type,
-                    depth=depth,
-                    sibling_index=sibling_index,
-                    parent_id=nearest_kept_parent,
-                    text_hint=infer_text_hint(node),
-                    role=role,
-                    sibling_count=sibling_count,
-                    operator=str(getattr(node, "operator", None) or
-                                 (getattr(node, "type", None) if node_type == "Assignment" else None) or "NONE"),
-                    literal=literal_category(node.value) if node_type == "Literal" else "NONE",
-                    prefix=tuple(getattr(node, "prefix_operators", None) or []),
-                    postfix=tuple(getattr(node, "postfix_operators", None) or []),
-                )
-            )
-            if nearest_kept_parent is not None:
-                edges.append((nearest_kept_parent, current_kept_id))
-
-        children = []
-        for attr in node.attrs:
-            value = getattr(node, attr)
-            values = value if isinstance(value, (list, tuple)) else [value]
-            # Initializer blocks are represented as lists nested in a class body.
-            def flatten(items):
-                for item in items:
-                    if isinstance(item, Node):
-                        yield item
-                    elif isinstance(item, (list, tuple)):
-                        # Keep initializer-block boundaries instead of merging
-                        # their statements with adjacent class members.
-                        yield javalang.tree.BlockStatement(statements=list(item))
-            group = list(flatten(values))
-            children.extend((child, i, attr, len(group)) for i, child in enumerate(group))
-        for child, index, attr, count in reversed(children):
-            stack.append((child, depth + 1, current_kept_id, index, attr, count))
-
-    return kept_nodes, edges
 
 
 def build_feature_matrix(
@@ -197,6 +116,18 @@ def load_mapped_rows(input_csv: Path, dataset_filter: str | None) -> pd.DataFram
     return mapped.reset_index(drop=True)
 
 
+def records_to_tree(records: list[dict]) -> tuple[list[KeptNode], list[tuple[int, int]]]:
+    """Convert JavaSourceAnalyzer node records into nodes and parent-to-child edges."""
+    nodes = [KeptNode(
+        node_id=int(n["node_id"]), node_type=n["node_type"], depth=int(n["depth"]),
+        sibling_index=int(n["sibling_index"]), parent_id=n.get("parent_id"),
+        text_hint=n["text_hint"], role=n["role"], sibling_count=int(n["sibling_count"]),
+        operator=n["operator"], literal=literal_category(n["literal_value"]) if n["literal_value"] else "NONE",
+        prefix=tuple(n["prefix"]), postfix=tuple(n["postfix"]),
+    ) for n in records]
+    return nodes, [(n.parent_id, n.node_id) for n in nodes if n.parent_id is not None]
+
+
 def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path, records: list[dict]) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, str] | None]:
     dataset_name = str(row["dataset_name"])
     class_name = str(row["name"])
@@ -205,14 +136,7 @@ def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path, records: li
 
     parser_mode = "javaparser"
     fallback_record = None
-    nodes = [KeptNode(
-        node_id=int(n["node_id"]), node_type=n["node_type"], depth=int(n["depth"]),
-        sibling_index=int(n["sibling_index"]), parent_id=n.get("parent_id"),
-        text_hint=n["text_hint"], role=n["role"], sibling_count=int(n["sibling_count"]),
-        operator=n["operator"], literal=literal_category(n["literal_value"]) if n["literal_value"] else "NONE",
-        prefix=tuple(n["prefix"]), postfix=tuple(n["postfix"]),
-    ) for n in records]
-    edges = [(n.parent_id, n.node_id) for n in nodes if n.parent_id is not None]
+    nodes, edges = records_to_tree(records)
     if not nodes:
         return {}, None, {"dataset_name": dataset_name, "name": class_name, "error": "empty_ast"}
 
@@ -381,7 +305,7 @@ def main() -> None:
         "node_type_embedding_dim": NODE_TYPE_EMBEDDING_DIM,
         "model_node_feature_dim": MODEL_NODE_FEATURE_DIM,
         "node_type_vocab_size": len(NODE_TYPE_TO_ID),
-        "important_node_types": sorted(IMPORTANT_NODE_TYPES),
+        "important_node_types": sorted(NODE_TYPES),
         "top_node_types": top_types,
         "datasets": dataset_summaries,
     }

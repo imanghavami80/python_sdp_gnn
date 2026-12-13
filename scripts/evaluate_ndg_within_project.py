@@ -18,6 +18,7 @@ import ndg_common as common
 import experiment_audit as audit
 from thesis_project.models import NDGEncoderConfig
 from thesis_project.features.ndg_node_inputs import dependency_feature_names
+from thesis_project.training import upstream
 from thesis_project.training.ndg import binary_metrics, make_model, model_inputs
 from thesis_project.training.within_project import (
     InsufficientClassSupport, split_files, scale_from_training, train_masked,
@@ -73,11 +74,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--require-all-projects", action="store_true", help="Fail before training if any selected project is ineligible.")
     parser.add_argument("--deterministic", action=argparse.BooleanOptionalAction, default=True,
                         help="Require deterministic PyTorch algorithms; unsupported operations fail explicitly.")
-    parser.add_argument(
-        "--include-ast-fallbacks",
-        action="store_true",
-        help="Use coarse fallback ASTs. By default they are masked as an unavailable AST view.",
-    )
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -140,7 +136,7 @@ def preflight(projects, selected, ast, cfg, args):
     return pd.DataFrame(rows), splits
 
 def upstream_indices(index, base, split):
-    """Align file views to NDG identities, and hide test labels before any loader."""
+    """Align class views to NDG identities, and hide test labels before any loader."""
     index = index[index.dataset_name.astype(str).eq(base.dataset_name) & index.name.astype(str).isin(base.names)].copy().reset_index(drop=True)
     if index.name.duplicated().any():
         raise ValueError('Duplicate file identities in upstream index')
@@ -156,23 +152,21 @@ def upstream_indices(index, base, split):
 
 
 def train_upstream(view, index, parts, vocab, feature_names, args, device):
-    pipeline = common.ast_pipeline if view == 'ast' else common.cfg_pipeline
     stage = common.ast_args(args) if view == 'ast' else common.cfg_args(args)
-    dataset_cls = pipeline.ASTGraphDataset if view == 'ast' else pipeline.CFGGraphDataset
+    dataset_cls = upstream.ASTGraphDataset if view == 'ast' else upstream.CFGGraphDataset
     if view == 'ast':
-        model, config = common.build_ast_model(stage, len(vocab), device)
+        model, config = upstream.build_ast_model(stage, len(vocab), device)
     else:
-        model, config = pipeline.build_model(stage, *vocab, feature_names, device)
-    train_loader = pipeline.make_loader(dataset_cls(index, parts['train'], normalize_structural_features=True),
+        model, config = upstream.build_cfg_model(stage, *vocab, feature_names, device)
+    train_loader = upstream.make_loader(dataset_cls(index, parts['train'], normalize_structural_features=True),
                                         stage.batch_size, shuffle=True, num_workers=stage.num_workers)
-    val_loader = pipeline.make_loader(dataset_cls(index, parts['validation'], normalize_structural_features=True),
+    val_loader = upstream.make_loader(dataset_cls(index, parts['validation'], normalize_structural_features=True),
                                       stage.batch_size, shuffle=False, num_workers=stage.num_workers)
-    state, history, best = pipeline.train_model(model, train_loader, val_loader,
-                                               index.label.to_numpy(), parts['train'], stage, device)
+    state, history, best = upstream.train_model(model, train_loader, val_loader, index.label.to_numpy(),
+                                                parts['train'], stage, device, view)
     model.load_state_dict(state)
     model.eval()
-    encode = common.encode_ast if view == 'ast' else common.encode_cfg
-    lookup = encode(model, index, np.arange(len(index)), stage, device)
+    lookup = common.encode_view(view, model, index, np.arange(len(index)), stage, device)
     return lookup, dict(model_state_dict=state, encoder_config=asdict(config), selected_epochs=best['best_epoch'],
                         protocol=PROTOCOL, refit_after_selection=False), history
 
@@ -341,11 +335,9 @@ def main():
     selected = args.project or sorted(projects)
     if len(set(selected)) != len(selected) or set(selected)-set(projects):
         raise ValueError('Requested projects must be unique and exist in the NDG index')
-    ast, ast_vocab = common.ast_pipeline.load_inputs(common.resolve_path(args.ast_index), common.resolve_path(args.ast_node_vocab))
+    ast, ast_vocab = upstream.load_ast_inputs(common.resolve_path(args.ast_index), common.resolve_path(args.ast_node_vocab))
     args.ast_feature_dim = int(ast.feature_dim.iloc[0])
-    if not args.include_ast_fallbacks:
-        ast = ast[ast.parser_mode.astype(str) != 'fallback'].reset_index(drop=True)
-    cfg, nv, sv, iv, ev, cfg_features, _ = common.cfg_pipeline.load_inputs(*[common.resolve_path(p) for p in
+    cfg, nv, sv, iv, ev, cfg_features = upstream.load_cfg_inputs(*[common.resolve_path(p) for p in
         [args.cfg_index, args.cfg_node_vocab, args.cfg_stmt_vocab, args.cfg_invoke_vocab, args.cfg_edge_vocab, args.cfg_feature_names]])
     common.validate_cfg_inputs(common.resolve_path(args.cfg_index), ev)
     config = NDGEncoderConfig(metrics_dim=len(metric_names), ast_dim=args.embedding_dim, cfg_dim=args.embedding_dim,

@@ -1,4 +1,4 @@
-"""GIN encoder and attention pooling for file-level AST graphs."""
+"""GIN encoder and attention pooling for class-level AST graphs."""
 
 from __future__ import annotations
 

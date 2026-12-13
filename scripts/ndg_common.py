@@ -26,11 +26,9 @@ for path in (SCRIPTS_ROOT, SRC_ROOT):
 try:
     import torch
 
-    import cfg_training as cfg_pipeline
     from extract_promise_cfg import EDGE_TYPE_TO_ID as CFG_EDGE_TYPE_TO_ID
-    import ast_training as ast_pipeline
+    from thesis_project.training import upstream
     from thesis_project.training.ndg import ProjectGraph, add_inverse_relations
-    from thesis_project.models import ASTEncoderConfig, ASTGINEncoder, ASTGraphClassifier
     from thesis_project.features.ndg_node_inputs import dependency_node_inputs
 except ModuleNotFoundError as exc:  # pragma: no cover
     raise SystemExit(
@@ -150,46 +148,19 @@ def ndg_args(args: argparse.Namespace) -> SimpleNamespace:
     )
 
 
-def build_ast_model(args: SimpleNamespace, num_node_types: int, device: torch.device) -> tuple[ASTGraphClassifier, ASTEncoderConfig]:
-    config = ASTEncoderConfig(
-        num_node_types=num_node_types,
-        structural_feature_dim=args.ast_feature_dim,
-        node_type_embedding_dim=args.node_type_embedding_dim,
-        hidden_dim=args.hidden_dim,
-        output_dim=args.output_dim,
-        num_layers=args.num_layers,
-        dropout=args.dropout,
-        use_batch_norm=True,
-        bidirectional_edges=True,
-    )
-    return ASTGraphClassifier(ASTGINEncoder(config), dropout=args.dropout).to(device), config
-
-
-def encode_ast(
-    model: ASTGraphClassifier,
+def encode_view(
+    view: str,
+    model: torch.nn.Module,
     graph_index: pd.DataFrame,
     indices: np.ndarray,
     args: SimpleNamespace,
     device: torch.device,
 ) -> dict[tuple[str, str], np.ndarray]:
-    dataset = ast_pipeline.ASTGraphDataset(graph_index, indices, normalize_structural_features=True)
-    matrix = ast_pipeline.extract_embeddings(model, dataset, args.batch_size, args.num_workers, device, args.output_dim)
-    return {
-        (str(graph_index.iloc[index]["dataset_name"]), str(graph_index.iloc[index]["name"])): matrix[index]
-        for index in indices
-    }
-
-
-def encode_cfg(
-    model: cfg_pipeline.CFGGraphClassifier,
-    graph_index: pd.DataFrame,
-    indices: np.ndarray,
-    args: SimpleNamespace,
-    device: torch.device,
-) -> dict[tuple[str, str], np.ndarray]:
-    dataset = cfg_pipeline.CFGGraphDataset(graph_index, indices, normalize_structural_features=True)
-    loader = cfg_pipeline.make_loader(dataset, args.batch_size, shuffle=False, num_workers=args.num_workers)
-    rows, embeddings = cfg_pipeline.extract_test_embeddings(model, loader, device, args.output_dim)
+    """Map (dataset, class name) to the frozen upstream embedding of each listed row."""
+    dataset_cls = upstream.ASTGraphDataset if view == "ast" else upstream.CFGGraphDataset
+    dataset = dataset_cls(graph_index, indices, normalize_structural_features=True)
+    loader = upstream.make_loader(dataset, args.batch_size, shuffle=False, num_workers=args.num_workers)
+    rows, embeddings = upstream.encode_graphs(model, loader, device, args.output_dim, view)
     return {
         (str(graph_index.iloc[index]["dataset_name"]), str(graph_index.iloc[index]["name"])): vector
         for index, vector in zip(rows, embeddings, strict=True)
@@ -205,34 +176,32 @@ def load_base_ndgs(
     missing = sorted(required - set(index.columns))
     if missing:
         raise ValueError(f"NDG index is missing columns: {missing}")
-    if index.empty or "resolution" not in index or not index.resolution.isin(["lexical_scope", "javaparser_symbol_solver"]).all():
+    if index.empty or "resolution" not in index or not index.resolution.eq("javaparser_symbol_solver").all():
         raise ValueError("Scope-aware NDG inputs required. Run scripts/extract_promise_ndg.py.")
-    if index.resolution.eq("javaparser_symbol_solver").any():
-        report_path = index_path.parent.parent / "quality/data_quality.json"
-        if not report_path.exists():
-            raise ValueError("Audited preparation required. Run scripts/prepare_promise.py first.")
-        quality = load_json(report_path)
-        if not quality.get("ready_for_training"):
-            raise ValueError("Data preparation is incomplete or failed its audit; training is blocked.")
-        if str(index_path.resolve()) not in quality.get("input_sha256", {}):
-            raise ValueError("NDG index is not covered by the preparation audit; rerun preparation.")
-        for artifact, expected_hash in quality.get("input_sha256", {}).items():
-            path = Path(artifact)
-            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
-                raise ValueError(f"Data changed since its preparation audit: {path}; rerun preparation.")
+    report_path = index_path.parent.parent / "quality/data_quality.json"
+    if not report_path.exists():
+        raise ValueError("Audited preparation required. Run scripts/prepare_promise.py first.")
+    quality = load_json(report_path)
+    if not quality.get("ready_for_training"):
+        raise ValueError("Data preparation is incomplete or failed its audit; training is blocked.")
+    if str(index_path.resolve()) not in quality.get("input_sha256", {}):
+        raise ValueError("NDG index is not covered by the preparation audit; rerun preparation.")
+    for artifact, expected_hash in quality.get("input_sha256", {}).items():
+        path = Path(artifact)
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
+            raise ValueError(f"Data changed since its preparation audit: {path}; rerun preparation.")
     projects: dict[str, BaseNDGProject] = {}
     for _, row in index.iterrows():
         dataset_name = str(row["dataset_name"])
         graph = load_json(Path(str(row["graph_json"])))
         nodes = sorted(graph["nodes"], key=lambda node: int(node["id"]))
-        if row.resolution == "javaparser_symbol_solver":
-            checked_sources = {}
-            for node in nodes:
-                path = Path(node["source_path"])
-                if str(path) not in checked_sources:
-                    checked_sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
-                if checked_sources[str(path)] != node["source_sha256"]:
-                    raise ValueError(f"Source changed since graph extraction: {path}; rerun preparation.")
+        checked_sources = {}
+        for node in nodes:
+            path = Path(node["source_path"])
+            if str(path) not in checked_sources:
+                checked_sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+            if checked_sources[str(path)] != node["source_sha256"]:
+                raise ValueError(f"Source changed since graph extraction: {path}; rerun preparation.")
         edge_index, edge_type = add_inverse_relations(
             np.load(row["edge_index_npy"]).astype(np.int64),
             np.load(row["edge_type_npy"]).astype(np.int64),

@@ -93,6 +93,9 @@ encoders several times (cross-fitting).
 ### Step 8: NDG inputs (M7, M8)
 - M7: test `--ndg-node-input {dependencies,dependencies+metrics}`.
 - M8: test edge-multiplicity features (needs an NDG re-extraction that keeps the counts).
+- Fix the for-loop scope leak found in step 2: JavaParser keeps a `for` variable visible after
+  the loop, so a later same-named field call gets the wrong target. The fix goes into
+  `JavaSourceAnalyzer.java` and is applied in the same NDG re-extraction.
 - M9 (unsupervised pretraining) is **deferred**. It is a larger project; it is worth doing only if
   time allows after Step 10.
 
