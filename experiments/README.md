@@ -10,6 +10,7 @@ in [docs](../docs/README.md).
 | [Step 1: current code, 5 development seeds](devseeds_step1_current.md) | 0.6441 | 0.6401 | Six projects, seeds 17, 29, 71, 101, 2027. |
 | [Step 3: EMA selection, 0.5 threshold, min. 10 epochs](devseeds_step3_selection.md) | 0.6679 | 0.6722 | Same seeds; new default selection rules. |
 | [Step 4: 5-member NDG/fusion ensemble (removed)](devseeds_step4_ensemble.md) | 0.6700 | 0.6689 | Same seeds; better PR/ROC AUC, rejected for F1; option removed. |
+| [Step 6: clustering candidates A, B, D](devseeds_step6_clustering.md) | 0.6679 | best candidate 0.6676 | Same seeds; no candidate beats the baseline; original cluster router 0.6722. |
 
 The full model comparison is promising but not yet a robust multi-seed result.
 Reports must record datasets, splits, seeds, selection rules, run paths and
