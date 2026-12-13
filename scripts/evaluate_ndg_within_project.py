@@ -19,7 +19,7 @@ import experiment_audit as audit
 from thesis_project.models import NDGEncoderConfig
 from thesis_project.features.ndg_node_inputs import dependency_feature_names
 from thesis_project.training import upstream
-from thesis_project.training.ndg import binary_metrics, make_model, model_inputs, select_f1_threshold
+from thesis_project.training.ndg import binary_metrics, make_model, model_inputs
 from thesis_project.training.within_project import (
     InsufficientClassSupport, split_files, scale_from_training, train_masked,
 )
@@ -81,9 +81,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="First NDG/fusion epoch that may be selected; patience counts eligible epochs only.")
     parser.add_argument("--threshold", choices=["val_f1", "fixed"], default="fixed",
                         help="Decision threshold: maximize validation F1, or fixed 0.5.")
-    parser.add_argument("--ensemble", type=int, default=1,
-                        help="Train the NDG/fusion stage this many times with different seeds and average "
-                             "probabilities. Member 0 is the ordinary single model.")
     parser.add_argument("--reuse-upstream", type=Path, default=None,
                         help="Finished run folder whose selected AST/CFG encoders are loaded instead of retrained. "
                              "Its split files must match this run's.")
@@ -91,8 +88,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
         parser.error("Epochs, patience and batch sizes must be positive")
-    if args.ensemble < 1:
-        parser.error("--ensemble must be at least 1")
     if not 1 <= args.min_epochs <= args.ndg_epochs:
         parser.error("--min-epochs must be between 1 and --ndg-epochs")
     if not np.isfinite(args.lr) or args.lr <= 0:
@@ -254,36 +249,11 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     stage_started = time.perf_counter()
     epoch, threshold, history = train_masked(
         model, graph, split['train'], split['validation'], common.ndg_args(args))
+    ndg_seconds = time.perf_counter()-stage_started
     model.eval()
     with torch.no_grad():
         embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
         probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
-    # Member 0 above is the single-model run; extra members only differ in their seeds.
-    members = [dict(seed=args.seed+2000, kmeans_seed=args.seed, selected_epoch=epoch, threshold=threshold)]
-    if args.ensemble > 1:
-        member_probabilities = [probabilities]
-        member_states = []
-        for k in range(1, args.ensemble):
-            common.set_seed(args.seed+2000+k)
-            member = make_model(config, device)
-            member_args = common.ndg_args(args)
-            member_args.seed = args.seed+k
-            member_epoch, member_threshold, _ = train_masked(
-                member, graph, split['train'], split['validation'], member_args)
-            member.eval()
-            with torch.no_grad():
-                member_probabilities.append(torch.sigmoid(member(**model_inputs(graph))).cpu().numpy())
-            members.append(dict(seed=args.seed+2000+k, kmeans_seed=args.seed+k,
-                                selected_epoch=member_epoch, threshold=member_threshold))
-            member_states.append({key: value.detach().cpu().clone() for key, value in member.state_dict().items()})
-        probabilities = np.mean(member_probabilities, axis=0)
-        val_labels = base.y[split['validation']]
-        threshold = 0.5 if args.threshold == 'fixed' else select_f1_threshold(
-            val_labels, probabilities[split['validation']])
-        torch.save(dict(members=members[1:], model_state_dicts=member_states, encoder_config=asdict(config),
-                        note='Member 0 is ndg_encoder.pt; predictions average all members.'),
-                   directory/'ndg_ensemble.pt')
-    ndg_seconds = time.perf_counter()-stage_started
     test = split['test']
     majority = float(np.mean(base.y[split['train']]) >= .5)
     predictions = pd.DataFrame(dict(dataset_name=base.dataset_name, name=np.array(base.names)[test],
@@ -323,8 +293,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                 ndg_node_input='dependencies', view_count=4,
                 fusion=args.fusion,
                 ast_selected_epochs=ast_checkpoint['selected_epochs'], cfg_selected_epochs=cfg_checkpoint['selected_epochs'],
-                ndg_selected_epochs=epoch, decision_threshold=threshold, ndg_ensemble_size=len(members),
-                ndg_member_selected_epochs=' '.join(str(m['selected_epoch']) for m in members),
+                ndg_selected_epochs=epoch, decision_threshold=threshold,
                 ast_epochs_run=len(ah), cfg_epochs_run=len(ch), ndg_epochs_run=len(history),
                 ast_seconds=ast_seconds, cfg_seconds=cfg_seconds,
                 ndg_seconds=ndg_seconds,
