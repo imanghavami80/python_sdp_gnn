@@ -21,5 +21,6 @@ output folders separately.
 
 [Persian seed-43 audit and training review](../docs/reports/clustering_seed43_fa.md)
 adds independently recomputed statistics and a uniform-routing control.
-Reproduce the machine-readable audit with
-`.venv/bin/python scripts/audit_seed43_results.py --verify-training`.
+The audit script (`scripts/audit_seed43_results.py`) and the seed-43 run folders were
+removed in the 2026-12-14 cleanup; the script remains in Git history and its output
+is kept in `seed43_audit.json`.
