@@ -1,0 +1,77 @@
+{
+  "seeds": [
+    17,
+    29,
+    43,
+    71,
+    101
+  ],
+  "projects": 6,
+  "aggregation": "equal-project macro within each seed; equal seed mean; sample SD across five seeds",
+  "metrics": {
+    "f1": {
+      "baseline": 0.6779374250213277,
+      "cluster": 0.6720903486913212,
+      "delta": -0.005847076330006318,
+      "baseline_seed_std": 0.02552930571197429,
+      "cluster_seed_std": 0.03551102150152739,
+      "improved_seeds": 3
+    },
+    "mcc": {
+      "baseline": 0.43542218104390074,
+      "cluster": 0.4329615279688238,
+      "delta": -0.0024606530750768464,
+      "baseline_seed_std": 0.04126941964804769,
+      "cluster_seed_std": 0.044330466835337805,
+      "improved_seeds": 2
+    },
+    "balanced_accuracy": {
+      "baseline": 0.7170006989375249,
+      "cluster": 0.7164978290309835,
+      "delta": -0.0005028699065415365,
+      "baseline_seed_std": 0.020853491020658598,
+      "cluster_seed_std": 0.015281651276239436,
+      "improved_seeds": 2
+    },
+    "precision": {
+      "baseline": 0.6438822876381581,
+      "cluster": 0.6353423686631214,
+      "delta": -0.008539918975036675,
+      "baseline_seed_std": 0.030504606733143834,
+      "cluster_seed_std": 0.0311458761601722,
+      "improved_seeds": 1
+    },
+    "recall": {
+      "baseline": 0.7708200575130275,
+      "cluster": 0.7672169144819792,
+      "delta": -0.0036031430310483614,
+      "baseline_seed_std": 0.02706930936169909,
+      "cluster_seed_std": 0.03556297197098714,
+      "improved_seeds": 3
+    },
+    "pr_auc": {
+      "baseline": 0.7701258891384991,
+      "cluster": 0.7719350047757627,
+      "delta": 0.0018091156372635586,
+      "baseline_seed_std": 0.018400714044973836,
+      "cluster_seed_std": 0.020634314695319546,
+      "improved_seeds": 3
+    },
+    "roc_auc": {
+      "baseline": 0.8222088510653635,
+      "cluster": 0.8232929918846652,
+      "delta": 0.0010841408193019264,
+      "baseline_seed_std": 0.02180878879187198,
+      "cluster_seed_std": 0.02256142660946087,
+      "improved_seeds": 4
+    },
+    "brier_score": {
+      "baseline": 0.18266332000494,
+      "cluster": 0.1761880738039811,
+      "delta": -0.00647524620095889,
+      "baseline_seed_std": 0.014790475240384389,
+      "cluster_seed_std": 0.011880502242855685,
+      "improved_seeds": 5
+    }
+  }
+}

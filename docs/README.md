@@ -30,5 +30,7 @@ its current six-project collection. Measured results live in
 | CFG Java backend | [Soot backend](reference/soot_cfg_extractor.md) | `scripts/soot_cfg_extractor.java` |
 | Verification | [Testing](reference/testing.md) | `tests/` |
 
+Earlier experiment notes (before the 2026-12-13 review) are in [history](history/README.md).
+
 Raw projects, generated graphs and trained checkpoints are not tracked in Git.
 Keep output directories alongside the experiment report for full replay.
