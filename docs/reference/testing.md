@@ -68,3 +68,8 @@ Development seeds (`dev`: 17, 29, 71, 101, 2027) decide changes; final seeds
 
 Finished runs are skipped, so an interrupted batch can be resumed. The summary
 checks that both groups used identical split files for every seed.
+
+`--reuse-upstream-root <experiment>` loads each seed's selected AST/CFG encoders
+from `<experiment>/baseline/seed_<seed>` instead of retraining them. Use it only
+when a change does not touch the AST/CFG stages. Results are then identical to
+retraining, and a run takes about 10 seconds per model instead of 3.5 minutes.
