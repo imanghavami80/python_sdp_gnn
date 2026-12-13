@@ -50,3 +50,21 @@ For changes to input mapping, regenerate all views and rerun the audit. For mode
 changes, run the focused tests and check that checkpoint replay and held-out-label
 isolation still pass. Predictive results are recorded in
 [experiments](../../experiments/README.md), separately from test success.
+
+## Multi-seed experiments
+
+`scripts/run_seeds.py` trains matched runs for several seeds and summarizes them.
+Development seeds (`dev`: 17, 29, 71, 101, 2027) decide changes; final seeds
+(`final`: 3, 11, 53, 97, 1009) are run once for reported numbers.
+
+```bash
+.venv/bin/python scripts/run_seeds.py run --root outputs/promise/multiseed/<name> \
+  --seeds dev --models baseline cluster [-- <extra evaluator arguments>]
+.venv/bin/python scripts/run_seeds.py summarize \
+  --group baseline=outputs/promise/multiseed/<name>/baseline \
+  --group cluster=outputs/promise/multiseed/<name>/cluster \
+  --reference baseline --output experiments/<name>
+```
+
+Finished runs are skipped, so an interrupted batch can be resumed. The summary
+checks that both groups used identical split files for every seed.
