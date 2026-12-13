@@ -72,7 +72,8 @@ Each seed's score is the equal-project macro mean; the table averages seeds equa
 
 The ensemble is a shared change, so both models must pass. The cluster model's
 mean F1 decreases (-0.0033), so under the rule fixed in the plan the ensemble is
-**not** made the default. `--ensemble N` stays available as an option.
+**not** made the default. The `--ensemble` option was later removed from the code
+(not needed); this file is kept as the record of the experiment.
 
 ## What this says about clustering
 
