@@ -160,3 +160,13 @@ These are individual measurements, not a controlled runtime benchmark.
 
 This report stores the key measurements in Git; generated checkpoints and output
 folders are local artifacts and must be preserved separately for exact replay.
+
+## Fixed-seed follow-up audit
+
+The [Persian follow-up report](../docs/reports/clustering_seed43_fa.md) adds a
+seed-43 uniform-expert control (macro F1 0.690983, MCC 0.455880), recomputed
+project-paired statistics and training-history diagnostics. The original
+cluster router remains slightly ahead on F1/MCC, while the uniform control is
+slightly ahead on ranking metrics. Final-stage retraining with the current code
+exactly reproduced all twelve original selected states, epochs and thresholds.
+The original experiment above is retained as a dated record.

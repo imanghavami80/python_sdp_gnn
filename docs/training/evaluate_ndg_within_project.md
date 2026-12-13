@@ -62,6 +62,10 @@ only. See [cluster fusion](../features/cluster_fusion.md) for the router details
 | AST / CFG batch size | 32 / 32 |
 | Cluster count / temperature / momentum | 3 / 0.2 / 0.8 |
 
+The CLI defaults to seed 43. Invalid optimizer/stopping settings are rejected
+before data loading. All stages stop explicitly on non-finite losses or gradient
+norms, before applying an invalid optimizer update.
+
 `--seed 43` uses split/AST seed 43, CFG seed 1043 and NDG seed 2043.
 Deterministic PyTorch algorithms are enabled by default. The recorded experiments
 used CPU. Hardware/library versions are recorded per run.

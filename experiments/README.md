@@ -12,3 +12,8 @@ The full model comparison is promising but not yet a robust multi-seed result.
 Reports must record datasets, splits, seeds, selection rules, run paths and
 limitations. Generated graphs/checkpoints are ignored by Git; retain their
 output folders separately.
+
+[Persian seed-43 audit and training review](../docs/reports/clustering_seed43_fa.md)
+adds independently recomputed statistics and a uniform-routing control.
+Reproduce the machine-readable audit with
+`.venv/bin/python scripts/audit_seed43_results.py --verify-training`.

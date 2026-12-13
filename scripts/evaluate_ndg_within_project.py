@@ -66,7 +66,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fusion-momentum", type=float, default=0.8)
     parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
                         help="Use soft cluster memberships or a matched uniform-routing control.")
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--preflight-only", action="store_true", help="Audit every selected project and save the run manifest without training.")
@@ -82,6 +82,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
         parser.error("Epochs, patience and batch sizes must be positive")
+    if not np.isfinite(args.lr) or args.lr <= 0:
+        parser.error("Learning rate must be finite and positive")
+    for name in ("weight_decay", "min_delta"):
+        value = getattr(args, name)
+        if not np.isfinite(value) or value < 0:
+            parser.error(f"{name} must be finite and nonnegative")
+    if min(args.hidden_dim, args.embedding_dim, args.ast_layers,
+           args.cfg_layers, args.ndg_layers, args.heads) <= 0:
+        parser.error("Dimensions, layer counts and heads must be positive")
+    if args.hidden_dim % args.heads:
+        parser.error("Hidden dimension must be divisible by heads")
+    for name in ("dropout", "attention_dropout"):
+        if not 0 <= getattr(args, name) < 1:
+            parser.error(f"{name} must be in [0, 1)")
+    if args.num_workers < 0:
+        parser.error("Number of workers must be nonnegative")
+    if not 0 <= args.seed < 2**32 - 2000:
+        parser.error("Seed and stage offsets must fit the NumPy seed range")
     if not 0 < args.validation_fraction < 1 or not 0 < args.test_fraction < 1 or args.validation_fraction + args.test_fraction >= 1:
         parser.error("Validation/test fractions must be positive and sum to less than one")
     if args.fusion_clusters < 1 or not np.isfinite(args.fusion_temperature) or args.fusion_temperature <= 0:

@@ -110,8 +110,10 @@ def train_masked(model, graph, train_indices, validation_indices, args):
         optimizer.zero_grad(set_to_none=True)
         logits = model(**inputs)
         loss = criterion(logits[train], graph.y[train])
+        if not torch.isfinite(loss):
+            raise ValueError("Non-finite training loss")
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 5.)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 5., error_if_nonfinite=True)
         optimizer.step()
         model.eval()
         with torch.no_grad():

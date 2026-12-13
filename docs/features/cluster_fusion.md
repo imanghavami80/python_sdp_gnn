@@ -131,3 +131,7 @@ macro F1 from 0.6716 to 0.6963. This supports further evaluation of the complete
 fusion method. It does not establish robustness or isolate clustering's benefit
 from the additional expert parameters. Attention patterns are descriptive,
 not causal explanations or proof of research novelty.
+
+A [fixed-seed follow-up audit](../reports/clustering_seed43_fa.md) now includes
+the uniform-routing control and separates its contribution from the full
+model-versus-baseline gain. It also records the training settings review.

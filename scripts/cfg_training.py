@@ -268,9 +268,11 @@ def run_epoch(
             batch.batch,
         )
         loss = loss_fn(logits, targets)
+        if not torch.isfinite(loss):
+            raise ValueError("Non-finite training or validation loss")
         if is_training:
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=5.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=5.0, error_if_nonfinite=True)
             optimizer.step()
 
         batch_size = int(targets.numel())
