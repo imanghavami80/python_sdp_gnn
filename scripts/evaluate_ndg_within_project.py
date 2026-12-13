@@ -67,12 +67,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fusion-momentum", type=float, default=0.8)
     parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
                         help="Use soft cluster memberships or a matched uniform-routing control.")
-    parser.add_argument("--graph-pooling", choices=["attention", "size-aware"], default="attention",
-                        help="AST/CFG graph pooling: attention average, or also mean, max and log node count.")
-    parser.add_argument("--ast-norm", choices=["batch", "layer"], default="batch",
-                        help="Normalization inside the AST GIN layers.")
-    parser.add_argument("--cfg-reverse-edges", action=argparse.BooleanOptionalAction, default=False,
-                        help="Also pass CFG messages backwards along control flow, as separate edge types.")
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
     parser.add_argument("--num-workers", type=int, default=0)

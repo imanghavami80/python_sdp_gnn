@@ -8,7 +8,7 @@ import torch
 from torch import Tensor, nn
 from torch_geometric.nn import GATv2Conv
 
-from thesis_project.models.ast_encoder import POOLING_MODES, AttentionPooling
+from thesis_project.models.ast_encoder import AttentionPooling
 
 CFG_NUMERIC_FEATURE_DIM = 25
 CFG_UNIT_INTERVAL_FEATURE_INDICES = [0, 21, 22, 23, 24]
@@ -54,8 +54,6 @@ class CFGEncoderConfig:
     attention_dropout: float = 0.2
     use_layer_norm: bool = True
     add_self_loops: bool = False
-    pooling: str = "attention"  # "attention" (original) or "size-aware"
-    reverse_edges: bool = False  # also pass messages backwards, as separate edge types
 
     def __post_init__(self) -> None:
         if self.num_node_types <= 0:
@@ -90,8 +88,6 @@ class CFGEncoderConfig:
             raise ValueError("dropout must be in [0, 1)")
         if not 0.0 <= self.attention_dropout < 1.0:
             raise ValueError("attention_dropout must be in [0, 1)")
-        if self.pooling not in POOLING_MODES:
-            raise ValueError("Unknown CFG pooling")
 
 
 class CFGEdgeAwareGATEncoder(nn.Module):
@@ -103,8 +99,7 @@ class CFGEdgeAwareGATEncoder(nn.Module):
         self.node_type_embedding = nn.Embedding(config.num_node_types, config.node_type_embedding_dim)
         self.stmt_kind_embedding = nn.Embedding(config.num_stmt_kinds, config.stmt_kind_embedding_dim)
         self.invoke_kind_embedding = nn.Embedding(config.num_invoke_kinds, config.invoke_kind_embedding_dim)
-        edge_types = 2 * config.num_edge_types if config.reverse_edges else config.num_edge_types
-        self.edge_type_embedding = nn.Embedding(edge_types, config.edge_type_embedding_dim)
+        self.edge_type_embedding = nn.Embedding(config.num_edge_types, config.edge_type_embedding_dim)
 
         input_dim = (
             config.node_type_embedding_dim
@@ -137,9 +132,9 @@ class CFGEdgeAwareGATEncoder(nn.Module):
 
         self.activation = nn.ELU()
         self.dropout = nn.Dropout(config.dropout)
-        self.pool = AttentionPooling(config.hidden_dim, dropout=config.dropout, mode=config.pooling)
+        self.pool = AttentionPooling(config.hidden_dim, dropout=config.dropout)
         self.output_projection = nn.Sequential(
-            nn.Linear(self.pool.output_dim, config.output_dim),
+            nn.Linear(config.hidden_dim, config.output_dim),
             nn.ReLU(),
             nn.Dropout(config.dropout),
             nn.Linear(config.output_dim, config.output_dim),
@@ -199,13 +194,6 @@ class CFGEdgeAwareGATEncoder(nn.Module):
             raise ValueError(f"edge_index must have shape [2, num_edges], received {tuple(edge_index.shape)}")
 
         edge_index = edge_index.long()
-        if edge_type.dim() != 1 or edge_type.size(0) != edge_index.size(1):
-            raise ValueError("edge_type length must match edge_index edge count")
-        if edge_type.numel() and (edge_type.min() < 0 or edge_type.max() >= self.config.num_edge_types):
-            raise ValueError("CFG edge type outside vocabulary")
-        if self.config.reverse_edges:
-            edge_index = torch.cat([edge_index, edge_index.flip(0)], dim=1)
-            edge_type = torch.cat([edge_type, edge_type + self.config.num_edge_types])
         edge_attr = self.build_edge_attr(edge_type, edge_index.size(1))
         h = self.input_projection(self.build_node_input(x, node_type_id, stmt_kind_id, invoke_kind_id))
 

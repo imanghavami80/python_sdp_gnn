@@ -110,8 +110,6 @@ def ast_args(args: argparse.Namespace) -> SimpleNamespace:
         seed=args.seed,
         num_workers=args.num_workers,
         no_normalize_structural_features=False,
-        norm=args.ast_norm,
-        pooling=args.graph_pooling,
     )
 
 
@@ -135,8 +133,6 @@ def cfg_args(args: argparse.Namespace) -> SimpleNamespace:
         attention_dropout=args.attention_dropout,
         num_workers=args.num_workers,
         no_normalize_structural_features=False,
-        pooling=args.graph_pooling,
-        reverse_edges=args.cfg_reverse_edges,
     )
 
 

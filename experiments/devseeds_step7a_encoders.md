@@ -12,7 +12,8 @@ a full retrain of seed 17 reproduced step 3 exactly.
 | `--ast-norm layer` | +0.0003 / +0.0100 | -0.0077 / -0.0010 | rejected (cluster F1) |
 | `--cfg-reverse-edges` | +0.0021 / -0.0015 | -0.0082 / -0.0178 | rejected (cluster F1, MCC) |
 
-No option passed, so no combination was run.
+No option passed, so no combination was run. The options were removed afterwards (by decision);
+the code is in commit 4dc9974.
 
 Notes:
 - Reverse CFG edges raise PR AUC (+0.015 baseline, +0.013 cluster vs. the baseline;
