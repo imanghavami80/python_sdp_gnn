@@ -102,6 +102,49 @@ def test_end_to_end_masking_and_checkpoint(tmp_path, monkeypatch, fusion):
         assert all(views[name].shape == (n, 8) for name in ['ndg', 'metrics', 'ast', 'cfg'])
         assert np.allclose(views['fusion_weights'].sum(axis=1), 1)
 
+@pytest.mark.parametrize('fusion', ['gated', 'cluster'])
+def test_ensemble_averages_member_probabilities_and_hides_test_labels(tmp_path, monkeypatch, fusion):
+    rng = np.random.default_rng(7)
+    n = 40
+    names = [f'file_{i}' for i in range(n)]
+    base = runner.common.BaseNDGProject('p', names, names, rng.normal(size=(n, 4)).astype('float32'),
+                                       np.array([0, 1]*20, dtype='float32'),
+                                       np.array([np.arange(n-1), np.arange(1, n)]), np.zeros(n-1, dtype='int64'))
+    split = split_files(names, names, base.y, 42)
+    index = pd.DataFrame(dict(dataset_name='p', name=names, label=base.y))
+    lookup = {('p', name): rng.normal(size=8).astype('float32') for name in names}
+    config = NDGEncoderConfig(metrics_dim=4, ast_dim=8, cfg_dim=8, num_edge_types=2, hidden_dim=8, output_dim=8,
+                              heads=2, dropout=0., ndg_node_dim=7, fusion_method=fusion)
+    monkeypatch.setattr(runner, 'train_upstream', lambda *a: (lookup, {'selected_epochs': 1}, []))
+
+    def run(ensemble, labels, folder):
+        args = runner.parse_args(['--fusion', fusion, '--ndg-epochs', '4', '--min-epochs', '2', '--patience', '2',
+                                  '--embedding-dim', '8', '--hidden-dim', '8', '--ensemble', str(ensemble)])
+        args.ndg_node_feature_names = [f'feature_{i}' for i in range(7)]
+        changed = index.copy(); changed.label = labels
+        return runner.run_project(replace(base, y=labels), split, changed, {}, changed, ({},)*4, [],
+                                  config, args, torch.device('cpu'), tmp_path/folder)
+
+    single_row, single = run(1, base.y, 'single')
+    row, pred = run(3, base.y, 'ensemble')
+    assert row['ndg_ensemble_size'] == 3 and len(row['ndg_member_selected_epochs'].split()) == 3
+    assert not (tmp_path/'single/ndg_ensemble.pt').exists()
+    saved = torch.load(tmp_path/'ensemble/ndg_encoder.pt', weights_only=False)
+    extra = torch.load(tmp_path/'ensemble/ndg_ensemble.pt', weights_only=False)
+    probabilities = []
+    for state in [saved['model_state_dict'], *extra['model_state_dicts']]:
+        model = make_model(NDGEncoderConfig(**saved['encoder_config']), torch.device('cpu'))
+        model.load_state_dict(state); model.eval()
+        with torch.no_grad():
+            probabilities.append(torch.sigmoid(model(**saved['model_inputs'])).numpy())
+    np.testing.assert_allclose(np.mean(probabilities, axis=0)[split['test']], pred.probability, atol=1e-6)
+    # Member 0 is exactly the single model.
+    np.testing.assert_allclose(probabilities[0][split['test']], single.probability, atol=0)
+    altered = base.y.copy(); altered[split['test']] = 1 - altered[split['test']]
+    _, changed = run(3, altered, 'changed')
+    np.testing.assert_array_equal(pred.probability, changed.probability)
+
+
 def test_retired_clustering_flag_is_rejected():
     with pytest.raises(SystemExit):
         runner.parse_args(['--embedding-cluster-loss'])
