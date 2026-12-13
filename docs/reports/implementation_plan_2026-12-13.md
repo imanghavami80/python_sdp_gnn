@@ -99,8 +99,16 @@ the development seeds exceed the step-3 baseline (F1 0.6679, MCC 0.4251). If B o
 it is also tested together with A. The best method is then confirmed once on the final seeds.
 
 ### Step 7: Encoder improvements (M2, M4, M6, then M3, M5)
-- 7a, no re-extraction: size-aware pooling (M2), LayerNorm or GraphNorm in the AST encoder (M4),
-  typed reverse CFG edges (M6). Each one is accepted or rejected separately.
+- 7a, no re-extraction, fixed before any run. Each option is tested alone against the step-3
+  defaults on the development seeds, for both models, with full AST/CFG retraining:
+  - `--graph-pooling size-aware` (M2): AST and CFG pooling concatenate the attention average,
+    mean, max and log(1 + node count).
+  - `--ast-norm layer` (M4): LayerNorm instead of BatchNorm in the AST GIN layers (GraphNorm is
+    not tried).
+  - `--cfg-reverse-edges` (M6): CFG messages also flow backwards, as separate edge types.
+  - Usual rule per option: kept if mean F1 does not drop and MCC drops by at most 0.005, for both
+    models. Options that pass are then run together once; the combination is kept only if it
+    passes the same rule against the step-3 defaults.
 - 7b, with AST re-extraction: fold leaf nodes into their parents (M3), `log1p(depth)` (M5), and the
   javalang vocabulary removal. Rerun the preparation audit.
 - **Commits:** one per accepted change.

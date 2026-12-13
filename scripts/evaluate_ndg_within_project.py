@@ -171,7 +171,8 @@ def reuse_upstream(view, index, model, config, stage, device, source):
     retraining with the same seed.
     """
     checkpoint = torch.load(source/f'{view}_encoder.pt', map_location='cpu', weights_only=False)
-    if checkpoint['encoder_config'] != asdict(config):
+    # Rebuild the saved settings so options added later compare at their defaults.
+    if asdict(type(config)(**checkpoint['encoder_config'])) != asdict(config):
         raise ValueError(f'{view} encoder settings differ from the reused run {source}')
     model.load_state_dict(checkpoint['model_state_dict'])
     model.eval()
