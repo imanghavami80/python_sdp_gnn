@@ -74,6 +74,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--require-all-projects", action="store_true", help="Fail before training if any selected project is ineligible.")
     parser.add_argument("--deterministic", action=argparse.BooleanOptionalAction, default=True,
                         help="Require deterministic PyTorch algorithms; unsupported operations fail explicitly.")
+    parser.add_argument("--reuse-upstream", type=Path, default=None,
+                        help="Finished run folder whose selected AST/CFG encoders are loaded instead of retrained. "
+                             "Its split files must match this run's.")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -151,13 +154,32 @@ def upstream_indices(index, base, split):
     return index, parts
 
 
-def train_upstream(view, index, parts, vocab, feature_names, args, device):
+def reuse_upstream(view, index, model, config, stage, device, source):
+    """Load a previous run's selected encoder for this project instead of retraining it.
+
+    The caller has already verified that the source run used the same split. The
+    encoder configuration must match exactly, so the embeddings are identical to
+    retraining with the same seed.
+    """
+    checkpoint = torch.load(source/f'{view}_encoder.pt', map_location='cpu', weights_only=False)
+    if checkpoint['encoder_config'] != asdict(config):
+        raise ValueError(f'{view} encoder settings differ from the reused run {source}')
+    model.load_state_dict(checkpoint['model_state_dict'])
+    model.eval()
+    lookup = common.encode_view(view, model, index, np.arange(len(index)), stage, device)
+    history = pd.read_csv(source/f'{view}_selection_history.csv').to_dict('records')
+    return lookup, dict(checkpoint, reused_from=str(source)), history
+
+
+def train_upstream(view, index, parts, vocab, feature_names, args, device, reuse_from=None):
     stage = common.ast_args(args) if view == 'ast' else common.cfg_args(args)
     dataset_cls = upstream.ASTGraphDataset if view == 'ast' else upstream.CFGGraphDataset
     if view == 'ast':
         model, config = upstream.build_ast_model(stage, len(vocab), device)
     else:
         model, config = upstream.build_cfg_model(stage, *vocab, feature_names, device)
+    if reuse_from is not None:
+        return reuse_upstream(view, index, model, config, stage, device, reuse_from)
     train_loader = upstream.make_loader(dataset_cls(index, parts['train'], normalize_structural_features=True),
                                         stage.batch_size, shuffle=True, num_workers=stage.num_workers)
     val_loader = upstream.make_loader(dataset_cls(index, parts['validation'], normalize_structural_features=True),
@@ -191,13 +213,18 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                     refit_after_selection=False, counts={k: len(v) for k, v in split.items()},
                     class_counts={k: np.bincount(base.y[v].astype(int), minlength=2).tolist() for k,v in split.items()})
     (directory/'split.json').write_text(json.dumps(metadata, indent=2))
+    reuse_from = None
+    if args.reuse_upstream is not None:
+        reuse_from = common.resolve_path(args.reuse_upstream)/'projects'/base.dataset_name
+        if (reuse_from/'split.csv').read_bytes() != (directory/'split.csv').read_bytes():
+            raise ValueError(f'Reused upstream run has a different split: {reuse_from}')
     common.set_seed(args.seed)
     stage_started = time.perf_counter()
-    ast, ast_checkpoint, ah = train_upstream('ast', ai, ap, ast_vocab, [], args, device)
+    ast, ast_checkpoint, ah = train_upstream('ast', ai, ap, ast_vocab, [], args, device, reuse_from)
     ast_seconds = time.perf_counter()-stage_started
     common.set_seed(args.seed+1000)
     stage_started = time.perf_counter()
-    cfg, cfg_checkpoint, ch = train_upstream('cfg', ci, cp, cfg_vocabs, cfg_features, args, device)
+    cfg, cfg_checkpoint, ch = train_upstream('cfg', ci, cp, cfg_vocabs, cfg_features, args, device, reuse_from)
     cfg_seconds = time.perf_counter()-stage_started
     graph = common.assemble_ndgs(
         {base.dataset_name: base}, ast, cfg, args.embedding_dim, [base.dataset_name],

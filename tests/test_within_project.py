@@ -193,3 +193,16 @@ def test_upstream_nonfinite_values_stop_before_optimizer_step(view, failure):
         upstream.run_epoch(model, [batch], criterion, torch.device('cpu'), optimizer)
     assert model.weight.item() == 1.
     assert not optimizer.state
+
+
+def test_reused_upstream_encoder_must_match_settings(tmp_path):
+    from dataclasses import asdict
+    from types import SimpleNamespace
+    from thesis_project.features.ast_schema import FEATURE_DIM, NODE_TYPES
+    stage = SimpleNamespace(ast_feature_dim=FEATURE_DIM, node_type_embedding_dim=32, hidden_dim=16,
+                            output_dim=8, num_layers=1, dropout=0.0)
+    model, config = upstream.build_ast_model(stage, len(NODE_TYPES), torch.device('cpu'))
+    other = asdict(config) | {'hidden_dim': 32}
+    torch.save(dict(model_state_dict=model.state_dict(), encoder_config=other), tmp_path/'ast_encoder.pt')
+    with pytest.raises(ValueError, match='settings differ'):
+        runner.reuse_upstream('ast', None, model, config, stage, torch.device('cpu'), tmp_path)

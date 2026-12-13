@@ -71,6 +71,12 @@ def run(args: argparse.Namespace) -> None:
                 raise SystemExit(f"Incomplete run folder {directory}; inspect and remove it before resuming.")
             command = [sys.executable, str(EVALUATOR), *MODEL_FLAGS[model], "--seed", str(seed),
                        "--device", args.device, "--require-all-projects", "--output-dir", str(directory), *extra]
+            if args.reuse_upstream_root is not None:
+                source = args.reuse_upstream_root / "baseline" / f"seed_{seed}"
+                source = source if source.is_absolute() else REPO_ROOT / source
+                if not is_finished(source):
+                    raise SystemExit(f"No finished run to reuse upstream encoders from: {source}")
+                command += ["--reuse-upstream", str(source)]
             print(f"run model={model} seed={seed}: {' '.join(command[1:])}", flush=True)
             log = directory.parent / f"seed_{seed}.log"
             directory.parent.mkdir(parents=True, exist_ok=True)
@@ -222,6 +228,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     runner.add_argument("--seeds", type=parse_seeds, default=list(DEV_SEEDS), help="'dev', 'final' or comma-separated")
     runner.add_argument("--models", nargs="+", choices=sorted(MODEL_FLAGS), default=["baseline", "cluster"])
     runner.add_argument("--device", default="cpu")
+    runner.add_argument("--reuse-upstream-root", type=Path, default=None,
+                        help="Experiment folder whose baseline/seed_<seed> AST/CFG encoders are reused "
+                             "(they are identical for every fusion model of a seed)")
     runner.add_argument("extra", nargs=argparse.REMAINDER, help="Evaluator arguments after --")
     summary = commands.add_parser("summarize", help="Summarize finished runs across seeds.")
     summary.add_argument("--group", action="append", required=True, help="LABEL=PATH to a folder of seed_* runs")
