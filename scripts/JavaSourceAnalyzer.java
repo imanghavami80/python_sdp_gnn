@@ -94,13 +94,17 @@ public class JavaSourceAnalyzer {
     static class Dependencies {
         final Map<String,String> targetNames;
         final Set<String> relations = new TreeSet<>();
+        // How many resolved references produced each typed relation (edge multiplicity).
+        final Map<String,Integer> multiplicity = new HashMap<>();
         final List<Map<String,Object>> unresolved = new ArrayList<>();
         final Map<String,Integer> counts = new TreeMap<>();
         Dependencies(Map<String,String> targetNames) {this.targetNames=targetNames;}
         void edge(String source, String target, String type) {
             counts.merge("resolved_"+type,1,Integer::sum);
-            if (targetNames.containsKey(target) && !targetNames.get(target).equals(source))
-                relations.add(source+"\t"+targetNames.get(target)+"\t"+type);
+            if (targetNames.containsKey(target) && !targetNames.get(target).equals(source)) {
+                String key=source+"\t"+targetNames.get(target)+"\t"+type;
+                relations.add(key); multiplicity.merge(key,1,Integer::sum);
+            }
         }
         void failed(String source, Node n, String type, RuntimeException ex) {
             counts.merge("unresolved_"+type,1,Integer::sum);
@@ -146,6 +150,44 @@ public class JavaSourceAnalyzer {
                 }
             });
         }
+    }
+    /* JavaParser's symbol solver keeps a classic or enhanced for-loop variable visible
+     * after the loop, so a later use of a same-named field or outer variable resolves
+     * to the loop variable's type. Before solving, give every loop variable a unique
+     * name inside its own loop. Runs after the AST records are built, so only
+     * dependency resolution sees the new names. */
+    static int loopVariables = 0;
+    static void isolateLoopVariables(CompilationUnit cu) {
+        for (var loop : cu.findAll(com.github.javaparser.ast.stmt.ForStmt.class))
+            for (Expression init : loop.getInitialization())
+                if (init instanceof VariableDeclarationExpr)
+                    for (VariableDeclarator v : ((VariableDeclarationExpr)init).getVariables())
+                        renameInLoop(loop, v, null);
+        for (var loop : cu.findAll(com.github.javaparser.ast.stmt.ForEachStmt.class))
+            for (VariableDeclarator v : loop.getVariable().getVariables())
+                renameInLoop(loop, v, loop.getIterable());
+    }
+    static void renameInLoop(Node loop, VariableDeclarator variable, Node outsideScope) {
+        String old = variable.getNameAsString(), fresh = old + "$loop" + (loopVariables++);
+        for (NameExpr use : loop.findAll(NameExpr.class)) {
+            if (!use.getNameAsString().equals(old) || redeclaredBetween(use, loop, old, outsideScope)) continue;
+            use.setName(fresh);
+        }
+        variable.setName(fresh);
+    }
+    /* True when the use is in the for-each iterable (outer scope) or inside a nested
+     * class body that declares its own field, parameter or variable with this name. */
+    static boolean redeclaredBetween(Node use, Node loop, String name, Node outsideScope) {
+        for (Node p = use; p != loop && p != null; p = p.getParentNode().orElse(null)) {
+            if (p == outsideScope) return true;
+            boolean classBody = p instanceof TypeDeclaration ||
+                (p instanceof ObjectCreationExpr && ((ObjectCreationExpr)p).getAnonymousClassBody().isPresent());
+            if (classBody) {
+                for (VariableDeclarator v : p.findAll(VariableDeclarator.class)) if (v.getNameAsString().equals(name)) return true;
+                for (Parameter q : p.findAll(Parameter.class)) if (q.getNameAsString().equals(name)) return true;
+            }
+        }
+        return false;
     }
     public static void main(String[] args) throws Exception {
         JsonObject request=JsonParser.parseString(Files.readString(Paths.get(args[0]))).getAsJsonObject();
@@ -218,7 +260,7 @@ public class JavaSourceAnalyzer {
                 catch(Exception ex){jarProblems.add(obj("jar",jar.getAsString(),"error",ex.toString()));}
             }
             JavaSymbolSolver symbols=new JavaSymbolSolver(solver);
-            for(CompilationUnit cu:units) symbols.inject(cu);
+            for(CompilationUnit cu:units) {isolateLoopVariables(cu); symbols.inject(cu);}
             JavaParserFacade facade=JavaParserFacade.get(solver);
             for(var e:byName.entrySet()) if(e.getValue().size()==1)
                 memory.addDeclaration(e.getKey(),facade.getTypeDeclaration(e.getValue().get(0)));
@@ -234,7 +276,8 @@ public class JavaSourceAnalyzer {
             for(var e:selected.entrySet()) deps.scan(e.getKey(),e.getValue(),samples);
         }
         List<Map<String,Object>> edges=new ArrayList<>();
-        for(String relation:deps.relations) {String[] p=relation.split("\t");edges.add(obj("source_name",p[0],"target_name",p[1],"edge_type",p[2]));}
+        for(String relation:deps.relations) {String[] p=relation.split("\t");edges.add(obj("source_name",p[0],"target_name",p[1],"edge_type",p[2],
+            "count",deps.multiplicity.get(relation)));}
         Map<String,Object> result=obj("backend","javaparser-3.28.2","language_level",level.name(),"files",files,
             "declarations",declarations,"graphs",graphs,"edges",edges,"unresolved_dependencies",deps.unresolved,
             "resolution_counts",deps.counts,"jar_problems",jarProblems);

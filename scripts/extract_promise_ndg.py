@@ -179,15 +179,18 @@ def build_project_ndg(
         edge_type_name = relation["edge_type"]
         edges.append({"source": node_name_to_id[source_name], "target": node_name_to_id[target_name],
                       "source_name": source_name, "target_name": target_name,
-                      "edge_type": edge_type_name, "edge_type_id": EDGE_TYPE_TO_ID[edge_type_name]})
+                      "edge_type": edge_type_name, "edge_type_id": EDGE_TYPE_TO_ID[edge_type_name],
+                      "count": int(relation["count"])})
     strict_parses = len(mapped_names)
     parse_fallbacks, parse_failures = [], []
     if edges:
         edge_index = np.array([[edge["source"] for edge in edges], [edge["target"] for edge in edges]], dtype=np.int64)
         edge_type = np.array([edge["edge_type_id"] for edge in edges], dtype=np.int64)
+        edge_count = np.array([edge["count"] for edge in edges], dtype=np.int64)
     else:
         edge_index = np.zeros((2, 0), dtype=np.int64)
         edge_type = np.zeros((0,), dtype=np.int64)
+        edge_count = np.zeros((0,), dtype=np.int64)
 
     validation_issues = validate_graph(dataset_name, x, y, edge_index, edge_type, edges)
     graph = {
@@ -229,7 +232,7 @@ def build_project_ndg(
         "parse_failures": int(len(parse_failures)),
         "validation_issues": int(len(validation_issues)),
     }
-    tensors = {"x": x, "y": y, "edge_index": edge_index, "edge_type": edge_type}
+    tensors = {"x": x, "y": y, "edge_index": edge_index, "edge_type": edge_type, "edge_count": edge_count}
     return graph, tensors, summary, parse_fallbacks, parse_failures, validation_issues
 
 
@@ -246,12 +249,14 @@ def write_project_outputs(
     y_path = tensors_dir / f"{safe_name}_y.npy"
     edge_index_path = tensors_dir / f"{safe_name}_edge_index.npy"
     edge_type_path = tensors_dir / f"{safe_name}_edge_type.npy"
+    edge_count_path = tensors_dir / f"{safe_name}_edge_count.npy"
 
     graph_path.write_text(json.dumps(graph, indent=2), encoding="utf-8")
     np.save(x_path, tensors["x"])
     np.save(y_path, tensors["y"])
     np.save(edge_index_path, tensors["edge_index"])
     np.save(edge_type_path, tensors["edge_type"])
+    np.save(edge_count_path, tensors["edge_count"])
 
     return {
         "graph_id": dataset_name,
@@ -266,6 +271,7 @@ def write_project_outputs(
         "y_npy": str(y_path),
         "edge_index_npy": str(edge_index_path),
         "edge_type_npy": str(edge_type_path),
+        "edge_count_npy": str(edge_count_path),
     }
 
 

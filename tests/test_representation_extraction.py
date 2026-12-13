@@ -77,12 +77,36 @@ def test_block_scopes_do_not_escape(tmp_path):
     assert calls == {"p.A"}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known JavaParser Symbol Solver limitation: a for-loop variable stays visible after the loop, "
-    "so a later use of a same-named field resolves to the loop variable's type. Planned fix: step 8."))
 def test_for_loop_variable_does_not_escape(tmp_path):
+    # JavaParser's solver leaks loop variables; the analyzer renames them per loop (step 8).
     calls, _ = dependencies(tmp_path, "void f() { for(B item=null; false;) {item.ping();} item.ping(); }")
     assert calls == {"p.A", "p.B"}
+    calls, _ = dependencies(tmp_path, "void f() { for(B item=null; false;) {} item.ping(); }")
+    assert calls == {"p.A"}
+    calls, _ = dependencies(tmp_path, "void f(java.util.List<B> xs) { for(B item: xs) {item.ping();} item.ping(); }")
+    assert calls == {"p.A", "p.B"}
+
+
+def test_for_each_iterable_and_nested_class_keep_their_own_scope(tmp_path):
+    # The iterable is evaluated outside the loop variable's scope.
+    calls, _ = dependencies(tmp_path, "void f() { for(B x: item.list()) {x.ping();} }", {
+        "p.A": "package p; class A { java.util.List<B> list() {return null;} }"})
+    assert calls == {"p.A", "p.B"}
+    # An anonymous class field with the loop variable's name is not the loop variable.
+    calls, _ = dependencies(tmp_path, "void f() { for(B item=null; false;) "
+                            "{ new Runnable(){ A item; public void run(){item.ping();} }; } }")
+    assert calls == {"p.A"}
+
+
+def test_dependency_edges_report_how_often_they_occur(tmp_path):
+    require_java()
+    root = tmp_path / "multiplicity"
+    write_sources(root, {"p.A": "package p; class A { void ping() {} }",
+                         "p.C": "package p; class C { A a; void f() { a.ping(); a.ping(); a.ping(); } }"})
+    result = java_source.analyze_sources(root, f"ndg-count-{tmp_path.name}", ["p.A", "p.C"], dependencies=True)
+    counts = {(e["source_name"], e["target_name"], e["edge_type"]): e["count"] for e in result["edges"]}
+    assert counts[("p.C", "p.A", "METHOD_CALL")] == 3
+    assert counts[("p.C", "p.A", "FIELD_TYPE")] == 1
 
 
 def test_static_import_inheritance_and_super(tmp_path):
