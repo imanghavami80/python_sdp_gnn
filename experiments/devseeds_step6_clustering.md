@@ -10,8 +10,8 @@ the decision rule were fixed in the implementation plan before these runs.
 - **D_defectrate**: gated fusion plus the out-of-fold cluster defect-rate metric.
 
 **Decision:** no candidate exceeds the baseline on both mean F1 and MCC
-(required: F1 > 0.6679 and MCC > 0.4251). The options remain available but are
-not defaults. The original cluster router (`cluster_old`) is still the only
+(required: F1 > 0.6679 and MCC > 0.4251). The options were removed afterwards (by decision); the code is in
+commit c582afc. The original cluster router (`cluster_old`) is still the only
 clustering model ahead of the baseline (+0.0043 F1, +0.0063 MCC, 4 of 5 seeds).
 
 **Why A and B do nothing:** checkpoints are selected around epoch 10 (10 full-batch
