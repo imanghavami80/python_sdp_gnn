@@ -5,7 +5,6 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ..models.metric_clusters import file_weights
 from .ndg import model_inputs, select_f1_threshold
 
 
@@ -127,17 +126,9 @@ def train_masked(model, graph, train_indices, validation_indices, args):
     routing_weights = None
     if router is not None:
         routing_weights = initialize_fusion(model, graph, train, args.seed)
-    clean_routing = router is not None and router.routing_input == 'clean'
-    local_heads = getattr(model, 'local_heads', None)
-    if local_heads is not None:
-        local_heads.initialize(graph.metrics_x, train, file_weights(graph.source_paths, train.cpu()), args.seed)
     ema = None
     history, val_losses = [], []
     for epoch in range(1, args.epochs+1):
-        if clean_routing:
-            model.eval()
-            with torch.no_grad():
-                router.routing_views = model.encoder(**inputs, return_fusion_inputs=True)
         model.train()
         optimizer.zero_grad(set_to_none=True)
         logits = model(**inputs)
@@ -185,8 +176,6 @@ def train_masked(model, graph, train_indices, validation_indices, args):
             stale += 1
         if stale >= args.patience:
             break
-    if router is not None:
-        router.routing_views = None
     if best_state is None:
         raise ValueError('No model selected')
     model.load_state_dict(best_state)
