@@ -67,6 +67,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fusion-momentum", type=float, default=0.8)
     parser.add_argument("--fusion-routing", choices=["cluster", "uniform"], default="cluster",
                         help="Use soft cluster memberships or a matched uniform-routing control.")
+    parser.add_argument("--graph-pooling", choices=["attention", "size-aware"], default="attention",
+                        help="AST/CFG graph pooling: attention average, or also mean, max and log node count.")
+    parser.add_argument("--ast-norm", choices=["batch", "layer"], default="batch",
+                        help="Normalization inside the AST GIN layers.")
+    parser.add_argument("--cfg-reverse-edges", action=argparse.BooleanOptionalAction, default=False,
+                        help="Also pass CFG messages backwards along control flow, as separate edge types.")
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
     parser.add_argument("--num-workers", type=int, default=0)
@@ -171,7 +177,8 @@ def reuse_upstream(view, index, model, config, stage, device, source):
     retraining with the same seed.
     """
     checkpoint = torch.load(source/f'{view}_encoder.pt', map_location='cpu', weights_only=False)
-    if checkpoint['encoder_config'] != asdict(config):
+    # Rebuild the saved settings so options added later compare at their defaults.
+    if asdict(type(config)(**checkpoint['encoder_config'])) != asdict(config):
         raise ValueError(f'{view} encoder settings differ from the reused run {source}')
     model.load_state_dict(checkpoint['model_state_dict'])
     model.eval()

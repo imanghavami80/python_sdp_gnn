@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import torch
 from torch import Tensor, nn
-from torch_geometric.nn import GINConv, global_add_pool
+from torch_geometric.nn import GINConv, global_add_pool, global_max_pool, global_mean_pool
 from torch_geometric.utils import coalesce
 from torch_geometric.utils import softmax
 from thesis_project.features.ast_schema import FEATURE_DIM, CATEGORY_SIZES
@@ -40,6 +40,8 @@ class ASTEncoderConfig:
     dropout: float = 0.2
     use_batch_norm: bool = True
     bidirectional_edges: bool = True
+    norm: str = "batch"  # "batch" (original, needs use_batch_norm) or "layer"
+    pooling: str = "attention"  # "attention" (original) or "size-aware"
 
     def __post_init__(self) -> None:
         if self.num_node_types <= 0:
@@ -56,13 +58,24 @@ class ASTEncoderConfig:
             raise ValueError("num_layers must be positive")
         if not 0.0 <= self.dropout < 1.0:
             raise ValueError("dropout must be in [0, 1)")
+        if self.norm not in {"batch", "layer"} or self.pooling not in POOLING_MODES:
+            raise ValueError("Unknown AST normalization or pooling")
+
+
+POOLING_MODES = {"attention", "size-aware"}
 
 
 class AttentionPooling(nn.Module):
     """Compute a gated weighted sum of node embeddings for each graph."""
 
-    def __init__(self, hidden_dim: int, dropout: float = 0.0) -> None:
+    def __init__(self, hidden_dim: int, dropout: float = 0.0, mode: str = "attention") -> None:
         super().__init__()
+        if mode not in POOLING_MODES:
+            raise ValueError(f"Unknown pooling mode {mode}")
+        # "size-aware" also concatenates mean and max pooling and log(1 + node count),
+        # because the attention average alone cannot see how large a graph is.
+        self.mode = mode
+        self.output_dim = hidden_dim if mode == "attention" else 3 * hidden_dim + 1
         self.gate = nn.Sequential(
             nn.Linear(hidden_dim, hidden_dim),
             nn.Tanh(),
@@ -74,6 +87,10 @@ class AttentionPooling(nn.Module):
         scores = self.gate(node_embeddings).view(-1)
         attention = softmax(scores, batch)
         pooled = global_add_pool(node_embeddings * attention.unsqueeze(-1), batch)
+        if self.mode == "size-aware":
+            size = global_add_pool(torch.ones_like(scores).unsqueeze(-1), batch)
+            pooled = torch.cat([pooled, global_mean_pool(node_embeddings, batch),
+                                global_max_pool(node_embeddings, batch), torch.log1p(size)], dim=-1)
         return pooled, attention
 
 
@@ -103,16 +120,18 @@ class ASTGINEncoder(nn.Module):
                 nn.Linear(config.hidden_dim, config.hidden_dim),
             )
             self.convs.append(GINConv(mlp, train_eps=True))
-            if config.use_batch_norm:
+            if config.norm == "layer":
+                self.norms.append(nn.LayerNorm(config.hidden_dim))
+            elif config.use_batch_norm:
                 self.norms.append(nn.BatchNorm1d(config.hidden_dim))
             else:
                 self.norms.append(nn.Identity())
 
         self.activation = nn.ReLU()
         self.dropout = nn.Dropout(config.dropout)
-        self.pool = AttentionPooling(config.hidden_dim, dropout=config.dropout)
+        self.pool = AttentionPooling(config.hidden_dim, dropout=config.dropout, mode=config.pooling)
         self.output_projection = nn.Sequential(
-            nn.Linear(config.hidden_dim, config.output_dim),
+            nn.Linear(self.pool.output_dim, config.output_dim),
             nn.ReLU(),
             nn.Dropout(config.dropout),
             nn.Linear(config.output_dim, config.output_dim),

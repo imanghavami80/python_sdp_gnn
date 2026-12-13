@@ -136,6 +136,7 @@ def build_ast_model(args, num_node_types: int, device: torch.device) -> tuple[AS
         node_type_embedding_dim=args.node_type_embedding_dim, hidden_dim=args.hidden_dim,
         output_dim=args.output_dim, num_layers=args.num_layers, dropout=args.dropout,
         use_batch_norm=True, bidirectional_edges=True,
+        norm=getattr(args, "norm", "batch"), pooling=getattr(args, "pooling", "attention"),
     )
     return ASTGraphClassifier(ASTGINEncoder(config), dropout=args.dropout).to(device), config
 
@@ -149,6 +150,7 @@ def build_cfg_model(args, node_vocab, stmt_vocab, invoke_vocab, edge_vocab, feat
         invoke_kind_embedding_dim=args.invoke_kind_embedding_dim, edge_type_embedding_dim=args.edge_type_embedding_dim,
         hidden_dim=args.hidden_dim, output_dim=args.output_dim, num_layers=args.num_layers, heads=args.heads,
         dropout=args.dropout, attention_dropout=args.attention_dropout, use_layer_norm=True, add_self_loops=False,
+        pooling=getattr(args, "pooling", "attention"), reverse_edges=getattr(args, "reverse_edges", False),
     )
     return CFGGraphClassifier(CFGEdgeAwareGATEncoder(config), dropout=args.dropout).to(device), config
 
