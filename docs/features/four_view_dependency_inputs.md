@@ -76,5 +76,5 @@ Embedding matrices are not saved, to keep run folders small. They can be
 recomputed exactly from `projects/<project>/checkpoints/ndg.pt`, which stores
 the model and its inputs (`model.encoder(**model_inputs, return_attention=True)`).
 
-Current observations are in the [experiment report](../../experiments/seed43_baseline_vs_cluster.md).
+Current results are in the [final report](../../experiments/step10_final_results.md).
 Attention weights describe the model; they are not causal importance estimates.

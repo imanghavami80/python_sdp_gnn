@@ -136,6 +136,11 @@ it is also tested together with A. The best method is then confirmed once on the
 - Optional: repeated grouped 5-fold CV as an extra protocol.
 
 ### Step 10: Final evaluation and documentation
+> **Status (2026-12-15): done.** Baseline, cluster and the uniform-routing control were run
+> once on the final seeds; Step 9 (extra baselines/ablations) was skipped by decision.
+> Cluster F1 0.6471 vs baseline 0.6458 (on par). See
+> [step10_final_results.md](../../experiments/step10_final_results.md).
+
 - Run the final configuration (baseline and cluster), the baselines and the ablations **once** on
   the final seeds.
 - Update the README, `docs/` and `experiments/` with the final numbers.
