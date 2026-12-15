@@ -25,12 +25,13 @@ validator mistakes for generics. It clears only that empty metadata before
 validation. Source text and genuine type arguments remain intact; malformed
 source is still rejected.
 
-Outputs are graph JSON, NumPy tensors, a vocabulary, `graph_index.csv`, and
-`ast_summary.json` under `outputs/promise/ast/`. Any failed class is reported,
+Outputs are NumPy tensors (`tensors/`), the node-type vocabulary, the feature
+schema (`syntax_schema.json`), `graph_index.csv` and `ast_summary.json` under
+`outputs/promise/ast/`. Any failed class is reported,
 and the command exits unsuccessfully. Successful preparation requires one
 strict AST per mapped sample.
 
-The current preparation generated 2,600 ASTs with zero fallbacks or failures.
+The current preparation generated 2,600 ASTs with zero failures.
 These are source graphs; learned embeddings are produced during the baseline
 training run. See the [preparation report](data_preparation.md).
 

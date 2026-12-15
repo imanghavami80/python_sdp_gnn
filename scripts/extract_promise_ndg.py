@@ -182,7 +182,7 @@ def build_project_ndg(
                       "edge_type": edge_type_name, "edge_type_id": EDGE_TYPE_TO_ID[edge_type_name],
                       "count": int(relation["count"])})
     strict_parses = len(mapped_names)
-    parse_fallbacks, parse_failures = [], []
+    parse_failures: list[dict[str, str]] = []
     if edges:
         edge_index = np.array([[edge["source"] for edge in edges], [edge["target"] for edge in edges]], dtype=np.int64)
         edge_type = np.array([edge["edge_type_id"] for edge in edges], dtype=np.int64)
@@ -228,12 +228,11 @@ def build_project_ndg(
         "resolution_counts": analysis["resolution_counts"],
         "jar_problems": analysis["jar_problems"],
         "unresolved_dependencies": len(analysis["unresolved_dependencies"]),
-        "fallback_parses": int(len(parse_fallbacks)),
         "parse_failures": int(len(parse_failures)),
         "validation_issues": int(len(validation_issues)),
     }
     tensors = {"x": x, "y": y, "edge_index": edge_index, "edge_type": edge_type, "edge_count": edge_count}
-    return graph, tensors, summary, parse_fallbacks, parse_failures, validation_issues
+    return graph, tensors, summary, parse_failures, validation_issues
 
 
 def write_project_outputs(
@@ -306,7 +305,6 @@ def main() -> None:
 
     index_rows: list[dict[str, Any]] = []
     dataset_summaries: list[dict[str, Any]] = []
-    parse_fallbacks: list[dict[str, str]] = []
     parse_failures: list[dict[str, str]] = []
     validation_issues: list[dict[str, str]] = []
 
@@ -315,7 +313,7 @@ def main() -> None:
         project_mapped = mapped[mapped["dataset_name"].astype(str) == dataset_name].copy()
         if project_mapped.empty:
             continue
-        graph, tensors, project_summary, fallbacks, failures, issues = build_project_ndg(
+        graph, tensors, project_summary, failures, issues = build_project_ndg(
             dataset_name=dataset_name,
             dataset_rows=dataset_rows,
             mapped_rows=project_mapped,
@@ -324,7 +322,6 @@ def main() -> None:
         )
         index_rows.append(write_project_outputs(graph, tensors, graphs_dir, tensors_dir))
         dataset_summaries.append(project_summary)
-        parse_fallbacks.extend(fallbacks)
         parse_failures.extend(failures)
         validation_issues.extend(issues)
 
@@ -350,9 +347,10 @@ def main() -> None:
         "edge_type_vocab_size": len(EDGE_TYPE_TO_ID),
         "defective_nodes": int(sum(row["defective_nodes"] for row in dataset_summaries)),
         "non_defective_nodes": int(sum(row["non_defective_nodes"] for row in dataset_summaries)),
-        "fallback_parses": int(len(parse_fallbacks)),
         "parse_failures": int(len(parse_failures)),
         "validation_issues": int(len(validation_issues)),
+        "parse_failure_details": parse_failures,
+        "validation_issue_details": validation_issues,
         "feature_names": features,
         "unresolved_dependencies": sum(row["unresolved_dependencies"] for row in dataset_summaries),
         "edge_types": EDGE_TYPES,
@@ -361,14 +359,11 @@ def main() -> None:
 
     (output_dir / "feature_names.json").write_text(json.dumps(features, indent=2), encoding="utf-8")
     (output_dir / "edge_type_vocab.json").write_text(json.dumps(EDGE_TYPE_TO_ID, indent=2), encoding="utf-8")
-    (output_dir / "parse_fallbacks.json").write_text(json.dumps(parse_fallbacks, indent=2), encoding="utf-8")
-    (output_dir / "parse_failures.json").write_text(json.dumps(parse_failures, indent=2), encoding="utf-8")
-    (output_dir / "validation_issues.json").write_text(json.dumps(validation_issues, indent=2), encoding="utf-8")
     (output_dir / "ndg_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(
         "PROMISE NDG extraction finished. "
         f"graphs_generated={len(index_rows)} nodes={summary['total_nodes']} edges={summary['total_edges']} "
-        f"fallbacks={summary['fallback_parses']} failures={summary['parse_failures']} "
+        f"failures={summary['parse_failures']} "
         f"validation_issues={summary['validation_issues']}"
     )
     print(f"index={graph_index_path}")

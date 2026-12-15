@@ -90,16 +90,15 @@ def build_feature_matrix(
     return x, node_type_ids
 
 
-def prepare_output_dirs(output_dir: Path, clean: bool) -> tuple[Path, Path]:
-    graphs_dir = output_dir / "graphs"
+def prepare_output_dirs(output_dir: Path, clean: bool) -> Path:
+    graphs_dir = output_dir / "graphs"  # written by older versions; removed on a clean run
     tensors_dir = output_dir / "tensors"
     output_dir.mkdir(parents=True, exist_ok=True)
     if clean:
         shutil.rmtree(graphs_dir, ignore_errors=True)
         shutil.rmtree(tensors_dir, ignore_errors=True)
-    graphs_dir.mkdir(parents=True, exist_ok=True)
     tensors_dir.mkdir(parents=True, exist_ok=True)
-    return graphs_dir, tensors_dir
+    return tensors_dir
 
 
 def load_mapped_rows(input_csv: Path, dataset_filter: str | None) -> pd.DataFrame:
@@ -128,59 +127,26 @@ def records_to_tree(records: list[dict]) -> tuple[list[KeptNode], list[tuple[int
     return nodes, [(n.parent_id, n.node_id) for n in nodes if n.parent_id is not None]
 
 
-def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path, records: list[dict]) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, str] | None]:
+def extract_one(row: pd.Series, tensors_dir: Path, records: list[dict]) -> tuple[dict[str, Any], dict[str, str] | None]:
     dataset_name = str(row["dataset_name"])
     class_name = str(row["name"])
     source_path = Path(str(row["source_path"]))
     gid = graph_id(dataset_name, class_name)
 
     parser_mode = "javaparser"
-    fallback_record = None
     nodes, edges = records_to_tree(records)
     if not nodes:
-        return {}, None, {"dataset_name": dataset_name, "name": class_name, "error": "empty_ast"}
+        return {}, {"dataset_name": dataset_name, "name": class_name, "error": "empty_ast"}
 
     try:
         x, node_type_ids = build_feature_matrix(nodes, edges)
         edge_index = np.array(edges, dtype=np.int64).T if edges else np.zeros((2, 0), dtype=np.int64)
         file_stem = sanitize_filename(gid)
-        graph_path = graphs_dir / f"{file_stem}.json"
         x_path = tensors_dir / f"{file_stem}_x.npy"
         node_type_path = tensors_dir / f"{file_stem}_node_type_id.npy"
         edge_index_path = tensors_dir / f"{file_stem}_edge_index.npy"
 
-        graph = {
-            "graph_id": gid,
-            "dataset_name": dataset_name,
-            "name": class_name,
-            "source_path": str(source_path),
-            "label": int(row["bug"]) if "bug" in row and pd.notna(row["bug"]) else None,
-            "num_nodes": len(nodes),
-            "num_edges": len(edges),
-            "feature_dim": int(x.shape[1]),
-            "parser_mode": parser_mode,
-            "prediction_unit": "PROMISE_class",
-            "source_sha256": str(row["source_sha256"]),
-            "nodes": [
-                {
-                    "id": node.node_id,
-                    "type": node.node_type,
-                    "node_type_id": NODE_TYPE_TO_ID[node.node_type],
-                    "depth": node.depth,
-                    "parent_id": node.parent_id,
-                    "role": node.role,
-                    "sibling_index": node.sibling_index,
-                    "sibling_count": node.sibling_count,
-                    "operator": node.operator,
-                    "literal_category": node.literal,
-                    "prefix_operators": node.prefix,
-                    "postfix_operators": node.postfix,
-                }
-                for node in nodes
-            ],
-            "edges": [[src, dst] for src, dst in edges],
-        }
-        graph_path.write_text(json.dumps(graph, indent=2), encoding="utf-8")
+        label = int(row["bug"]) if "bug" in row and pd.notna(row["bug"]) else None
         np.save(x_path, x)
         np.save(node_type_path, node_type_ids)
         np.save(edge_index_path, edge_index)
@@ -190,20 +156,19 @@ def extract_one(row: pd.Series, graphs_dir: Path, tensors_dir: Path, records: li
             "dataset_name": dataset_name,
             "name": class_name,
             "source_path": str(source_path),
-            "label": graph["label"],
+            "label": label,
             "num_nodes": len(nodes),
             "num_edges": len(edges),
             "feature_dim": int(x.shape[1]),
             "parser_mode": parser_mode,
             "source_sha256": str(row["source_sha256"]),
-            "graph_json": str(graph_path),
             "x_npy": str(x_path),
             "node_type_id_npy": str(node_type_path),
             "edge_index_npy": str(edge_index_path),
         }
-        return index_row, fallback_record, None
+        return index_row, None
     except Exception as exc:  # noqa: BLE001
-        return {}, fallback_record, {"dataset_name": dataset_name, "name": class_name, "source_path": str(source_path), "error": str(exc)}
+        return {}, {"dataset_name": dataset_name, "name": class_name, "source_path": str(source_path), "error": str(exc)}
 
 
 
@@ -227,7 +192,7 @@ def main() -> None:
     if not input_csv.exists():
         raise FileNotFoundError(f"Missing AST input CSV: {input_csv}. Run scripts/preprocess_promise.py first.")
 
-    graphs_dir, tensors_dir = prepare_output_dirs(output_dir, clean=not args.no_clean)
+    tensors_dir = prepare_output_dirs(output_dir, clean=not args.no_clean)
     (output_dir / "node_type_vocab.json").write_text(json.dumps(NODE_TYPE_TO_ID, indent=2), encoding="utf-8")
     (output_dir / "syntax_schema.json").write_text(json.dumps({
         "operators": OPERATORS, "literals": LITERALS,
@@ -239,7 +204,6 @@ def main() -> None:
 
     graph_rows: list[dict[str, Any]] = []
     parse_failures: list[dict[str, str]] = []
-    parse_fallbacks: list[dict[str, str]] = []
     type_counter: Counter[str] = Counter()
 
     summary_path = (repo_root / args.preprocess_summary).resolve()
@@ -255,7 +219,7 @@ def main() -> None:
             if row["name"] not in by_name:
                 parse_failures.append({"dataset_name": dataset, "name": row["name"], "error": "strict_parse_or_mapping_failure"})
                 continue
-            index_row, _, failure_record = extract_one(row, graphs_dir, tensors_dir, by_name[row["name"]])
+            index_row, failure_record = extract_one(row, tensors_dir, by_name[row["name"]])
             if failure_record is not None:
                 parse_failures.append(failure_record)
                 continue
@@ -271,7 +235,6 @@ def main() -> None:
     dataset_summaries: list[dict[str, Any]] = []
     requested_by_dataset = mapped["dataset_name"].astype(str).value_counts().to_dict()
     graphs_by_dataset = graph_index["dataset_name"].astype(str).value_counts().to_dict() if not graph_index.empty else {}
-    fallbacks_by_dataset = Counter(item["dataset_name"] for item in parse_fallbacks)
     failures_by_dataset = Counter(item["dataset_name"] for item in parse_failures)
     for dataset in sorted(requested_by_dataset):
         dataset_summaries.append(
@@ -279,7 +242,6 @@ def main() -> None:
                 "dataset": dataset,
                 "requested": int(requested_by_dataset.get(dataset, 0)),
                 "graphs": int(graphs_by_dataset.get(dataset, 0)),
-                "fallbacks": int(fallbacks_by_dataset.get(dataset, 0)),
                 "failures": int(failures_by_dataset.get(dataset, 0)),
             }
         )
@@ -296,7 +258,7 @@ def main() -> None:
         "requested_mapped_samples": int(len(mapped)),
         "graphs_generated": int(len(graph_rows)),
         "parse_failures": int(len(parse_failures)),
-        "fallback_graphs": int(len(parse_fallbacks)),
+        "parse_failure_details": parse_failures,
         "total_nodes": total_nodes,
         "total_edges": total_edges,
         "avg_nodes_per_graph": float(total_nodes / len(graph_rows)) if graph_rows else 0.0,
@@ -311,17 +273,16 @@ def main() -> None:
     }
 
     (output_dir / "ast_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    (output_dir / "parse_failures.json").write_text(json.dumps(parse_failures, indent=2), encoding="utf-8")
-    (output_dir / "parse_fallbacks.json").write_text(json.dumps(parse_fallbacks, indent=2), encoding="utf-8")
     print(
         "PROMISE AST extraction finished. "
         f"datasets={len(dataset_summaries)} graphs_generated={len(graph_rows)} "
-        f"fallbacks={len(parse_fallbacks)} failures={len(parse_failures)}"
+        f"failures={len(parse_failures)}"
     )
     print(f"index={graph_index_path}")
     print(f"summary={output_dir / 'ast_summary.json'}")
     if parse_failures:
-        raise SystemExit("AST extraction incomplete. See parse_failures.json; no substitute graphs were generated.")
+        raise SystemExit("AST extraction incomplete. See parse_failure_details in ast_summary.json; "
+                         "no substitute graphs were generated.")
 
 
 if __name__ == "__main__":

@@ -170,14 +170,16 @@ def reuse_upstream(view, index, model, config, stage, device, source):
     encoder configuration must match exactly, so the embeddings are identical to
     retraining with the same seed.
     """
-    checkpoint = torch.load(source/f'{view}_encoder.pt', map_location='cpu', weights_only=False)
+    checkpoint = torch.load(source/'checkpoints'/f'{view}.pt', map_location='cpu', weights_only=False)
     # Rebuild the saved settings so options added later compare at their defaults.
     if asdict(type(config)(**checkpoint['encoder_config'])) != asdict(config):
         raise ValueError(f'{view} encoder settings differ from the reused run {source}')
     model.load_state_dict(checkpoint['model_state_dict'])
     model.eval()
     lookup = common.encode_view(view, model, index, np.arange(len(index)), stage, device)
-    history = pd.read_csv(source/f'{view}_selection_history.csv').to_dict('records')
+    history = pd.read_csv(source/'history.csv')
+    history = history[history.stage.eq(view)].drop(columns=['stage', 'selected']).dropna(axis=1, how='all')
+    history = history.to_dict('records')
     return lookup, dict(checkpoint, reused_from=str(source)), history
 
 
@@ -218,24 +220,15 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
             rows.append(dict(dataset_name=base.dataset_name, name=base.names[i], source_path=base.source_paths[i],
                              node_index=int(i), split=part, label=int(base.y[i])))
     pd.DataFrame(rows).to_csv(directory/'split.csv', index=False)
-    metadata = dict(protocol=PROTOCOL, seed=args.seed, grouping='resolved Java source path',
-                    full_unlabeled_graph_visible=True, test_labels_used_for_training=False,
-                    refit_after_selection=False, counts={k: len(v) for k, v in split.items()},
-                    class_counts={k: np.bincount(base.y[v].astype(int), minlength=2).tolist() for k,v in split.items()})
-    (directory/'split.json').write_text(json.dumps(metadata, indent=2))
     reuse_from = None
     if args.reuse_upstream is not None:
         reuse_from = common.resolve_path(args.reuse_upstream)/'projects'/base.dataset_name
         if (reuse_from/'split.csv').read_bytes() != (directory/'split.csv').read_bytes():
             raise ValueError(f'Reused upstream run has a different split: {reuse_from}')
     common.set_seed(args.seed)
-    stage_started = time.perf_counter()
     ast, ast_checkpoint, ah = train_upstream('ast', ai, ap, ast_vocab, [], args, device, reuse_from)
-    ast_seconds = time.perf_counter()-stage_started
     common.set_seed(args.seed+1000)
-    stage_started = time.perf_counter()
     cfg, cfg_checkpoint, ch = train_upstream('cfg', ci, cp, cfg_vocabs, cfg_features, args, device, reuse_from)
-    cfg_seconds = time.perf_counter()-stage_started
     graph = common.assemble_ndgs(
         {base.dataset_name: base}, ast, cfg, args.embedding_dim, [base.dataset_name],
         num_forward_relations=config.num_edge_types // 2,
@@ -247,108 +240,93 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     graph = replace(graph, y=hidden_y).to(device)
     common.set_seed(args.seed+2000)
     model = make_model(config, device)
-    stage_started = time.perf_counter()
     epoch, threshold, history = train_masked(
         model, graph, split['train'], split['validation'], common.ndg_args(args))
-    ndg_seconds = time.perf_counter()-stage_started
     model.eval()
     with torch.no_grad():
         embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
         probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
-    test = split['test']
-    majority = float(np.mean(base.y[split['train']]) >= .5)
-    predictions = pd.DataFrame(dict(dataset_name=base.dataset_name, name=np.array(base.names)[test],
-                                    source_path=np.array(base.source_paths)[test], label=base.y[test].astype(int),
-                                    probability=probabilities[test], prediction=(probabilities[test] >= threshold).astype(int),
-                                    decision_threshold=threshold, majority_class_probability=majority,
-                                    majority_class_prediction=int(majority)))
-    predictions.to_csv(directory/'test_node_predictions.csv', index=False)
-    val = split['validation']
-    pd.DataFrame(dict(name=np.array(base.names)[val], label=base.y[val].astype(int), probability=probabilities[val])).to_csv(directory/'validation_predictions.csv', index=False)
-    np.save(directory/'test_node_embeddings.npy', embeddings[test].cpu().numpy())
-    # Aligned, post-projection vectors used by fusion. Missing AST/CFG rows are zero
-    # and identified by view_mask; node_names preserve the graph's row order.
-    aligned_views = view_info['view_embeddings'].cpu().numpy()
-    np.savez_compressed(directory/'file_view_embeddings.npz',
-                        node_names=np.asarray(base.names),
-                        view_mask=graph.view_mask.cpu().numpy(),
-                        ndg=aligned_views[:, 0], metrics=aligned_views[:, 1],
-                        ast=aligned_views[:, 2], cfg=aligned_views[:, 3],
-                        fusion_weights=view_info['view_weights'].cpu().numpy())
-    fusion_result = save_fusion_artifacts(model, graph, base, split, view_info, epoch, directory)
-    pd.DataFrame(history).to_csv(directory/'ndg_selection_history.csv', index=False)
-    for name, checkpoint, h in [('ast', ast_checkpoint, ah), ('cfg', cfg_checkpoint, ch)]:
-        pd.DataFrame(h).to_csv(directory/f'{name}_selection_history.csv', index=False)
-        torch.save(checkpoint, directory/f'{name}_encoder.pt')
+    test, val = split['test'], split['validation']
+    rows = np.concatenate([val, test])
+    predictions = pd.DataFrame(dict(name=np.array(base.names)[rows],
+                                    split=['validation'] * len(val) + ['test'] * len(test),
+                                    label=base.y[rows].astype(int), probability=probabilities[rows],
+                                    prediction=(probabilities[rows] >= threshold).astype(int)))
+    predictions.to_csv(directory/'predictions.csv', index=False)
+    cluster_summary = save_cluster_outputs(model, graph, base, split, view_info, epoch, directory)
+    selected = dict(ast=ast_checkpoint['selected_epochs'], cfg=cfg_checkpoint['selected_epochs'], ndg=epoch)
+    pd.concat([history_frame(stage, h, selected[stage]) for stage, h in
+               [('ast', ah), ('cfg', ch), ('ndg', history)]], ignore_index=True).reindex(
+        columns=HISTORY_COLUMNS).to_csv(directory/'history.csv', index=False)
+    checkpoints = directory/'checkpoints'
+    checkpoints.mkdir(exist_ok=True)
+    for name, checkpoint in [('ast', ast_checkpoint), ('cfg', cfg_checkpoint)]:
+        torch.save(checkpoint, checkpoints/f'{name}.pt')
+    # Self-contained: reloading this file with its saved inputs reproduces the predictions.
     torch.save(dict(protocol=PROTOCOL, encoder_config=asdict(config), model_state_dict=model.cpu().state_dict(),
                     selected_epochs=epoch, decision_threshold=threshold, preprocessing=preprocessing,
-                    ndg_node_input='dependencies', view_count=4,
-                    ndg_node_feature_names=args.ndg_node_feature_names,
-                    fusion=fusion_result,
+                    ndg_node_feature_names=args.ndg_node_feature_names, fusion=cluster_summary,
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
                     model_inputs={k: v.detach().cpu() for k,v in model_inputs(graph).items()},
-                    refit_after_selection=False), directory/'ndg_encoder.pt')
+                    refit_after_selection=False), checkpoints/'ndg.pt')
     metrics = binary_metrics(base.y[test], probabilities[test], threshold)
-    majority_scores = binary_metrics(base.y[test], np.full(len(test), majority))
-    return dict(project=base.dataset_name, train_nodes=len(split['train']), validation_nodes=len(val), test_nodes=len(test),
-                ndg_node_input='dependencies', view_count=4,
-                fusion=args.fusion,
-                ast_selected_epochs=ast_checkpoint['selected_epochs'], cfg_selected_epochs=cfg_checkpoint['selected_epochs'],
-                ndg_selected_epochs=epoch, decision_threshold=threshold,
-                ast_epochs_run=len(ah), cfg_epochs_run=len(ch), ndg_epochs_run=len(history),
-                ast_seconds=ast_seconds, cfg_seconds=cfg_seconds,
-                ndg_seconds=ndg_seconds,
-                elapsed_seconds=time.perf_counter()-started,
-                **{f'model_{k}': v for k,v in metrics.items()},
-                **{f'majority_class_{k}': v for k,v in majority_scores.items()}), predictions
+    row = dict(project=base.dataset_name, train=len(split['train']), validation=len(val), test=len(test),
+               test_defective=int(base.y[test].sum()), threshold=threshold,
+               **{metric: metrics[metric] for metric in METRIC_COLUMNS},
+               ast_epoch=selected['ast'], cfg_epoch=selected['cfg'], ndg_epoch=epoch,
+               seconds=round(time.perf_counter()-started, 1))
+    return row, predictions
 
 
-def save_fusion_artifacts(model, graph, base, split, info, epoch, directory):
-    """Save routing behavior without using defect labels to rank clusters."""
+HISTORY_COLUMNS = ['stage', 'epoch', 'train_loss', 'validation_loss', 'selection_score', 'selected']
+METRIC_COLUMNS = ['f1', 'mcc', 'precision', 'recall', 'accuracy', 'balanced_accuracy', 'g_mean',
+                  'roc_auc', 'pr_auc', 'brier_score']
+
+
+def history_frame(stage, history, selected_epoch):
+    """Loss curve of one training stage; ``selected`` marks the kept checkpoint."""
+    frame = pd.DataFrame(history, columns=None if history else ['epoch'])
+    frame = frame.rename(columns={'val_loss': 'validation_loss'})
+    keep = [c for c in ['epoch', 'train_loss', 'validation_loss', 'selection_score'] if c in frame]
+    frame = frame[keep]
+    frame.insert(0, 'stage', stage)
+    frame['selected'] = frame.epoch.eq(selected_epoch)
+    return frame
+
+
+def save_cluster_outputs(model, graph, base, split, info, epoch, directory):
+    """Cluster model only: each class's cluster and view weights, plus a short summary.
+
+    Clusters are numbered by K-means, not ranked by defect labels.
+    """
     router = model.encoder.late_fusion.cluster_router
     if router is None:
         return None
     q = info['cluster_membership'].cpu().numpy()
-    routes = info['fusion_routes'].cpu().numpy()
-    experts = info['expert_view_weights'].cpu().numpy()
     weights = info['view_weights'].cpu().numpy()
     views = info['view_embeddings']
-    with torch.no_grad():
-        ordinary_logits = model.encoder.late_fusion.gate(views).squeeze(-1)
-        ordinary_logits = ordinary_logits.masked_fill(~graph.view_mask, torch.finfo(views.dtype).min)
-        ordinary = torch.softmax(ordinary_logits, dim=1).cpu().numpy()
+    with torch.no_grad():  # view weights the shared gate alone would give
+        shared = model.encoder.late_fusion.gate(views).squeeze(-1)
+        shared = torch.softmax(shared.masked_fill(~graph.view_mask, torch.finfo(views.dtype).min), dim=1).cpu().numpy()
     roles = np.empty(len(base.names), dtype=object)
     for role, indices in split.items():
         roles[indices] = role
-    assignments = pd.DataFrame(dict(name=base.names, source_path=base.source_paths, split=roles,
-                                    cluster=q.argmax(1), routing_confidence=q.max(1),
-                                    routing_entropy=-(q * np.log(np.maximum(q, 1e-8))).sum(1)))
+    clusters = pd.DataFrame(dict(name=base.names, split=roles, cluster=q.argmax(1),
+                                 membership=q.max(1).round(4)))
     for view, column in zip(['ndg', 'metrics', 'ast', 'cfg'], weights.T, strict=True):
-        assignments[f'weight_{view}'] = column
-    assignments.to_csv(directory/'fusion_assignments.csv', index=False)
-    profiles = []
-    for role, indices in split.items():
-        for cluster in range(router.clusters):
-            members = indices[q[indices].argmax(1) == cluster]
-            row = dict(split=role, cluster=cluster, hard_classes=len(members),
-                       mean_soft_membership=float(q[indices, cluster].mean()),
-                       mean_effective_route=float(routes[indices, cluster].mean()))
-            for j, view in enumerate(['ndg', 'metrics', 'ast', 'cfg']):
-                row[f'expert_weight_{view}'] = float(experts[indices, cluster, j].mean())
-                row[f'member_weight_{view}'] = float(weights[members, j].mean()) if len(members) else None
-            profiles.append(row)
-    pd.DataFrame(profiles).to_csv(directory/'fusion_profiles.csv', index=False)
-    np.savez_compressed(directory/'fusion_routing.npz', node_names=np.asarray(base.names),
-                        memberships=q, effective_routes=routes, expert_view_weights=experts,
-                        fusion_weights=weights, view_mask=graph.view_mask.cpu().numpy())
+        clusters[f'weight_{view}'] = column.round(4)
+    clusters.to_csv(directory/'clusters.csv', index=False)
     train = split['train']
+    sizes = {role: np.bincount(q[idx].argmax(1), minlength=router.clusters).tolist() for role, idx in split.items()}
+    mean_weights = {f'cluster_{k}': {view: float(weights[train][q[train].argmax(1) == k, j].mean())
+                                     if (q[train].argmax(1) == k).any() else None
+                                     for j, view in enumerate(['ndg', 'metrics', 'ast', 'cfg'])}
+                    for k in range(router.clusters)}
     summary = dict(router.fit_metadata, routing=router.routing, selected_epoch=epoch,
-                   extra_parameters=sum(p.numel() for p in router.parameters()),
-                   selected_training_hard_counts=np.bincount(q[train].argmax(1), minlength=router.clusters).tolist(),
-                   selected_training_soft_mass=q[train].mean(0).tolist(),
-                   selected_training_mean_entropy=float(-(q[train] * np.log(np.maximum(q[train], 1e-8))).sum(1).mean()),
-                   mean_absolute_attention_change_from_shared_gate=float(np.abs(weights-ordinary).mean()))
-    (directory/'fusion_summary.json').write_text(json.dumps(summary, indent=2))
+                   cluster_sizes=sizes, mean_training_view_weights=mean_weights,
+                   mean_absolute_view_weight_change_from_shared_gate=float(np.abs(weights - shared).mean()),
+                   extra_parameters=sum(p.numel() for p in router.parameters()))
+    (directory/'cluster_summary.json').write_text(json.dumps(summary, indent=2))
     return summary
 
 
@@ -393,8 +371,8 @@ def main():
     print('Recording environment, source and extracted-input fingerprints...', flush=True)
     input_hashes = audit.fingerprint_inputs(paths, selected, common.resolve_path)
     common.prepare_output_dir(output)
-    eligibility.to_csv(output/'project_eligibility.csv', index=False)
-    manifest = dict(protocol=PROTOCOL, started_at=started_at, environment=audit.environment(device),
+    manifest = dict(protocol=PROTOCOL, model=common_scenario(args), seed=args.seed, started_at=started_at,
+                    project_eligibility=eligibility.to_dict('records'), environment=audit.environment(device),
                     stage_seeds=dict(split=args.seed, ast=args.seed, cfg=args.seed+1000, ndg=args.seed+2000),
                     arguments={k:str(v) if isinstance(v,Path) else v for k,v in vars(args).items()},
                     source_sha256=audit.fingerprint_source(common.REPO_ROOT),
@@ -402,38 +380,64 @@ def main():
     (output/'run_manifest.json').write_text(json.dumps(manifest, indent=2))
     skipped = eligibility.loc[eligibility.status.eq('ineligible'), ['project', 'reason']].to_dict('records')
     if args.require_all_projects and skipped:
-        raise ValueError('Some projects cannot support this protocol. See project_eligibility.csv; no models were trained.')
+        raise ValueError('Some projects cannot support this protocol. See project_eligibility in '
+                         'run_manifest.json; no models were trained.')
     if args.preflight_only:
-        print(f'preflight=finished eligible={len(splits)} ineligible={len(skipped)} report={output / "project_eligibility.csv"}', flush=True)
+        print(f'preflight=finished eligible={len(splits)} ineligible={len(skipped)} report={output / "run_manifest.json"}', flush=True)
         return
-    rows, frames = [], []
+    rows = []
     for name in selected:
         if name not in splits:
-            print(f'project={name} status=ineligible; see project_eligibility.csv', flush=True)
+            print(f'project={name} status=ineligible; see run_manifest.json', flush=True)
             continue
         print(f'project={name} protocol={PROTOCOL} status=started', flush=True)
-        base = projects[name]
-        row, predictions = run_project(base, splits[name], ast, ast_vocab, cfg, (nv,sv,iv,ev), cfg_features,
-                                       config, args, device, output/'projects'/name)
-        rows.append(row); frames.append(predictions)
-        pd.DataFrame(rows).to_csv(output/'project_metrics.csv', index=False)
-        print(f'project={name} status=finished f1={row["model_f1"]:.4f} seconds={row["elapsed_seconds"]:.1f}', flush=True)
-    summary = dict(protocol=PROTOCOL, requested_projects=selected, completed_projects=len(rows), skipped_projects=skipped,
-                    ndg_node_input='dependencies', view_count=4,
-                    fusion=args.fusion,
-                    split_fractions=dict(train=1-args.validation_fraction-args.test_fraction, validation=args.validation_fraction, test=args.test_fraction),
-                    transductive=True, test_labels_used_for_training=False, refit_after_selection=False,
-                    started_at=started_at, finished_at=datetime.now(timezone.utc).isoformat(),
-                    elapsed_seconds=time.perf_counter()-started)
-    if frames:
-        predictions = pd.concat(frames, ignore_index=True)
-        predictions.to_csv(output/'all_test_node_predictions.csv', index=False)
-        summary.update(nodes_evaluated=len(predictions),
-                       model_macro_project_metrics=common.aggregate_fold_metrics(pd.DataFrame(rows),'model'),
-                       majority_class_macro_project_metrics=common.aggregate_fold_metrics(
-                           pd.DataFrame(rows), 'majority_class'))
-    (output/'within_project_summary.json').write_text(json.dumps(summary, indent=2))
-    print(f'completed={len(rows)} skipped={len(skipped)} summary={output / "within_project_summary.json"}', flush=True)
+        row, _ = run_project(projects[name], splits[name], ast, ast_vocab, cfg, (nv,sv,iv,ev), cfg_features,
+                             config, args, device, output/'projects'/name)
+        rows.append(row)
+        pd.DataFrame(rows).to_csv(output/'metrics.csv', index=False)
+        print(f'project={name} status=finished f1={row["f1"]:.4f} seconds={row["seconds"]:.1f}', flush=True)
+    write_summary(output, pd.DataFrame(rows), args, skipped, started_at, time.perf_counter()-started)
+    print(f'completed={len(rows)} skipped={len(skipped)} summary={output / "summary.md"}', flush=True)
+
+
+def write_summary(output, metrics, args, skipped, started_at, seconds):
+    """summary.json (means over projects, for scripts) and summary.md (for reading)."""
+    model = common_scenario(args)
+    mean = {m: float(pd.to_numeric(metrics[m]).mean()) for m in METRIC_COLUMNS} if len(metrics) else {}
+    std = ({m: float(pd.to_numeric(metrics[m]).std(ddof=1)) for m in METRIC_COLUMNS}
+           if len(metrics) else {})
+    summary = dict(model=model, seed=args.seed, projects=metrics.project.tolist() if len(metrics) else [],
+                   skipped_projects=skipped, mean_over_projects=mean, std_over_projects=std,
+                   test_classes=int(metrics.test.sum()) if len(metrics) else 0,
+                   protocol=PROTOCOL, test_labels_used_for_training=False,
+                   started_at=started_at, finished_at=datetime.now(timezone.utc).isoformat(),
+                   elapsed_seconds=round(seconds, 1))
+    (output/'summary.json').write_text(json.dumps(summary, indent=2))
+    shown = ['f1', 'mcc', 'pr_auc', 'roc_auc', 'precision', 'recall', 'brier_score']
+    lines = [f'# {model} model, seed {args.seed}', '',
+             'Test-set scores per project. Each model is trained on the project\'s training classes, '
+             'its epoch is chosen on validation classes, and the test classes are scored once. '
+             '"Mean" averages the projects equally. Threshold and epochs are in `metrics.csv`.', '',
+             '| Project | Test classes (defective) | ' + ' | '.join(HEADERS[c] for c in shown) + ' |',
+             '|---|---:|' + '---:|' * len(shown)]
+    for r in metrics.itertuples(index=False):
+        lines.append(f'| {r.project} | {r.test} ({r.test_defective}) | '
+                     + ' | '.join(fmt(getattr(r, c)) for c in shown) + ' |')
+    if len(metrics):
+        lines.append(f'| **Mean** | {int(metrics.test.sum())} ({int(metrics.test_defective.sum())}) | '
+                     + ' | '.join(f'**{fmt(mean[c])}**' for c in shown) + ' |')
+    if skipped:
+        lines += ['', 'Skipped: ' + ', '.join(f"{s['project']} ({s['reason']})" for s in skipped)]
+    lines += ['', 'Lower is better for Brier score; higher is better for the others.']
+    (output/'summary.md').write_text('\n'.join(lines) + '\n')
+
+
+HEADERS = dict(f1='F1', mcc='MCC', pr_auc='PR AUC', roc_auc='ROC AUC', precision='Precision',
+               recall='Recall', brier_score='Brier score')
+
+
+def fmt(value):
+    return '–' if value is None or pd.isna(value) else f'{float(value):.3f}'
 
 
 def common_scenario(args):

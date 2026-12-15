@@ -333,33 +333,9 @@ def write_outputs(results: list[PreprocessResult], output_root: Path, scaler_nam
     output_suffix = "log1p" if scaler_name == "none" else scaler_name
     combined_frames = []
     summary_rows = []
+    # One combined CSV holds every project's rows, source mapping columns and
+    # unmapped classes (source_path empty); the audit lists exclusions.
     for result in results:
-        dataset_dir = output_root / result.dataset_name
-        dataset_dir.mkdir(parents=True, exist_ok=True)
-
-        preprocessed_path = dataset_dir / f"{result.dataset_name}_preprocessed_{output_suffix}.csv"
-        mapping_path = dataset_dir / f"{result.dataset_name}_name_to_source_mapping.csv"
-        mapping_json_path = dataset_dir / f"{result.dataset_name}_name_to_source_mapping.json"
-        summary_path = dataset_dir / f"{result.dataset_name}_preprocess_summary.json"
-
-        result.dataframe.to_csv(preprocessed_path, index=False)
-        result.mapping.to_csv(mapping_path, index=False)
-        exclusions = result.dataframe[result.dataframe.source_path.isna()]
-        exclusions.to_csv(dataset_dir / f"{result.dataset_name}_excluded_samples.csv", index=False)
-        mapping_json_path.write_text(
-            json.dumps(result.mapping.set_index("name")["source_path"].to_dict(), indent=2),
-            encoding="utf-8",
-        )
-
-        result.summary.update(
-            {
-                "preprocessed_file": str(preprocessed_path),
-                "mapping_csv": str(mapping_path),
-                "mapping_json": str(mapping_json_path),
-            }
-        )
-        summary_path.write_text(json.dumps(result.summary, indent=2), encoding="utf-8")
-
         combined_frames.append(result.dataframe)
         summary_rows.append(result.summary)
 

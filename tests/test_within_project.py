@@ -1,3 +1,4 @@
+import json
 """Within-project split, leakage boundary, and saved-model integration checks."""
 import sys
 from dataclasses import replace
@@ -80,27 +81,30 @@ def test_end_to_end_masking_and_checkpoint(tmp_path, monkeypatch, fusion):
     _,changed=runner.run_project(replace(base,y=altered),split,changed_index,{},changed_index,({},)*4,[],config,args,torch.device('cpu'),tmp_path/'b')
     np.testing.assert_array_equal(pred.probability,changed.probability)
     assert calls == ['ast','cfg','ast','cfg']  # no final retraining
-    saved=torch.load(tmp_path/'a/ndg_encoder.pt',weights_only=False)
+    saved=torch.load(tmp_path/'a/checkpoints/ndg.pt',weights_only=False)
     model=make_model(NDGEncoderConfig(**saved['encoder_config']),torch.device('cpu'))
     model.load_state_dict(saved['model_state_dict']);model.eval()
+    test_pred = pred[pred.split.eq('test')]
     with torch.no_grad():
         p=torch.sigmoid(model(**saved['model_inputs'])).numpy()[split['test']]
-    np.testing.assert_allclose(p,pred.probability,atol=1e-7)
+    np.testing.assert_allclose(p,test_pred.probability,atol=1e-7)
     assert saved['refit_after_selection'] is False
-    assert set(pred.name) == set(np.array(names)[split['test']])
-    assert row['ndg_epochs_run'] == len(pd.read_csv(tmp_path/'a/ndg_selection_history.csv'))
-    assert row['elapsed_seconds'] >= row['ndg_seconds'] > 0
-    assert row['view_count'] == 4
-    assert 'majority_class_f1' in row and 'baseline_f1' not in row
-    assert 'majority_class_prediction' in pred and 'baseline_prediction' not in pred
-    assert saved['view_count'] == row['view_count']
-    assert saved['ndg_node_input'] == 'dependencies'
+    assert set(test_pred.name) == set(np.array(names)[split['test']])
+    assert set(pred.name[pred.split.eq('validation')]) == set(np.array(names)[split['validation']])
+    assert (pred.prediction == (pred.probability >= row['threshold'])).all()
+    assert list(pred.columns) == ['name', 'split', 'label', 'probability', 'prediction']
+    history = pd.read_csv(tmp_path/'a/history.csv')
+    ndg = history[history.stage.eq('ndg')]
+    assert len(ndg) > 0 and ndg.selected.sum() == 1 and int(ndg.epoch[ndg.selected].iloc[0]) == row['ndg_epoch']
+    assert row['seconds'] >= 0 and row['test'] == len(split['test'])
     assert saved['model_inputs']['ndg_node_x'].shape == (n, 7)
-    with np.load(tmp_path/'a/file_view_embeddings.npz') as views:
-        assert set(views.files) == {'node_names', 'view_mask', 'ndg', 'metrics', 'ast', 'cfg', 'fusion_weights'}
-        assert views['view_mask'].shape == (n, 4)
-        assert all(views[name].shape == (n, 8) for name in ['ndg', 'metrics', 'ast', 'cfg'])
-        assert np.allclose(views['fusion_weights'].sum(axis=1), 1)
+    files = sorted(str(f.relative_to(tmp_path/'a')) for f in (tmp_path/'a').rglob('*') if f.is_file())
+    expected = ['checkpoints/ast.pt', 'checkpoints/cfg.pt', 'checkpoints/ndg.pt',
+                'history.csv', 'predictions.csv', 'split.csv']
+    if fusion == 'cluster':
+        expected += ['cluster_summary.json', 'clusters.csv']
+    assert files == sorted(expected)
+
 
 def test_retired_clustering_flag_is_rejected():
     with pytest.raises(SystemExit):
@@ -134,16 +138,17 @@ def test_input_fingerprints_detect_tensor_changes(tmp_path):
     assert before[str(tensor)] != after[str(tensor)]
 
 
-def test_macro_scores_weight_projects_equally():
+def test_macro_scores_weight_projects_equally(tmp_path):
     metrics = pd.DataFrame({
-        'project': ['small', 'large'], 'test_nodes': [6, 600],
-        **{f'model_{metric}': [0.2, 0.8] for metric in (
-            'accuracy', 'balanced_accuracy', 'precision', 'recall', 'f1',
-            'mcc', 'g_mean', 'roc_auc', 'pr_auc', 'brier_score')},
+        'project': ['small', 'large'], 'test': [6, 600], 'test_defective': [2, 200],
+        **{metric: [0.2, 0.8] for metric in runner.METRIC_COLUMNS},
     })
-    summary = runner.common.aggregate_fold_metrics(metrics, 'model')
-    assert summary['f1']['mean'] == pytest.approx(0.5)
-    assert summary['f1']['valid_projects'] == 2
+    runner.write_summary(tmp_path, metrics, runner.parse_args([]), [], 'start', 1.0)
+    summary = json.loads((tmp_path / 'summary.json').read_text())
+    assert summary['mean_over_projects']['f1'] == pytest.approx(0.5)
+    assert summary['model'] == 'baseline' and summary['test_classes'] == 606
+    table = (tmp_path / 'summary.md').read_text()
+    assert '| **Mean** | 606 (202) | **0.500** |' in table
 
 
 @pytest.mark.parametrize('flag,value', [
@@ -203,7 +208,8 @@ def test_reused_upstream_encoder_must_match_settings(tmp_path):
                             output_dim=8, num_layers=1, dropout=0.0)
     model, config = upstream.build_ast_model(stage, len(NODE_TYPES), torch.device('cpu'))
     other = asdict(config) | {'hidden_dim': 32}
-    torch.save(dict(model_state_dict=model.state_dict(), encoder_config=other), tmp_path/'ast_encoder.pt')
+    (tmp_path/'checkpoints').mkdir()
+    torch.save(dict(model_state_dict=model.state_dict(), encoder_config=other), tmp_path/'checkpoints/ast.pt')
     with pytest.raises(ValueError, match='settings differ'):
         runner.reuse_upstream('ast', None, model, config, stage, torch.device('cpu'), tmp_path)
 

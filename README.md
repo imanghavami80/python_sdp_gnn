@@ -92,13 +92,11 @@ Cluster fusion:
 
 Each command trains the required AST, CFG, NDG and fusion components from the
 prepared graphs. Use a fresh output directory: completed results are never
-overwritten. The two directories above already contain the reported seed-43
-runs; use another name or seed for a new experiment.
+overwritten.
 
-Read `model_macro_project_metrics` in `within_project_summary.json` for the neural
-model. `majority_class_macro_project_metrics` is a training-majority dummy
-predictor, not the neural baseline. Headline scores weight projects equally;
-there is no pooled score. The protocol is transductive: unlabeled test features
+Open `summary.md` in the output directory: it shows the test scores of every
+project and their mean. Headline scores weight projects equally; there is no
+pooled score. [All output files](docs/training/evaluate_ndg_within_project.md#outputs-and-interpretation). The protocol is transductive: unlabeled test features
 and edges are visible, test labels are withheld.
 
 ## Documentation and checks

@@ -14,7 +14,7 @@ def project_metrics(f1_by_project, brier=0.2):
     for project, f1 in f1_by_project.items():
         row = {"project": project}
         for metric in run_seeds.METRICS:
-            row[f"model_{metric}"] = brier if metric == "brier_score" else f1
+            row[metric] = brier if metric == "brier_score" else f1
         rows.append(row)
     return pd.DataFrame(rows)
 

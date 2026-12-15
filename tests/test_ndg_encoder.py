@@ -1,6 +1,5 @@
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -14,13 +13,11 @@ if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
 import pandas as pd
-import numpy as np
 
 from evaluate_ndg_within_project import parse_args, common_scenario as scenario_name
 from ndg_common import prepare_output_dir, validate_cfg_inputs
 from extract_promise_cfg import EDGE_TYPE_TO_ID
 from thesis_project.training import (
-    ProjectGraph,
     binary_metrics,
     select_f1_threshold,
 )

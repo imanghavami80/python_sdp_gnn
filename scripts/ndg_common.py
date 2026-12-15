@@ -263,31 +263,6 @@ def assemble_ndgs(
     return graphs
 
 
-def aggregate_fold_metrics(fold_metrics: pd.DataFrame, prefix: str) -> dict[str, dict[str, float | int | None]]:
-    """Summarize project-level performance without weighting large projects more."""
-    summary: dict[str, dict[str, float | int | None]] = {}
-    for metric in (
-        "accuracy",
-        "balanced_accuracy",
-        "precision",
-        "recall",
-        "f1",
-        "mcc",
-        "g_mean",
-        "roc_auc",
-        "pr_auc",
-        "brier_score",
-    ):
-        values = pd.to_numeric(fold_metrics[f"{prefix}_{metric}"], errors="coerce").dropna()
-        summary[metric] = {
-            "mean": float(values.mean()) if not values.empty else None,
-            "std": float(values.std(ddof=1)) if len(values) > 1 else None,
-            "median": float(values.median()) if not values.empty else None,
-            "valid_projects": int(len(values)),
-        }
-    return summary
-
-
 def prepare_output_dir(output_dir: Path) -> None:
     """Never silently replace another scenario's results."""
     if output_dir.exists() and (not output_dir.is_dir() or any(output_dir.iterdir())):

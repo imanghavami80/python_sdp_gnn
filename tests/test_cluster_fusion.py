@@ -214,28 +214,26 @@ def test_runner_masking_source_weights_artifacts_and_checkpoint_replay(tmp_path,
     _, second = runner.run_project(replace(base,y=changed_labels),split,altered,{},altered,({},)*4,[],
                                     config(mode,routing),args,torch.device('cpu'),tmp_path/'b')
     np.testing.assert_array_equal(predicted.probability, second.probability)
-    saved = torch.load(tmp_path/'a/ndg_encoder.pt', weights_only=False)
+    saved = torch.load(tmp_path/'a/checkpoints/ndg.pt', weights_only=False)
     model = make_model(NDGEncoderConfig(**saved['encoder_config']),torch.device('cpu'))
     model.load_state_dict(saved['model_state_dict'])
     model.eval()
     with torch.no_grad():
         replay = model(**saved['model_inputs']).sigmoid().numpy()[split['test']]
-    np.testing.assert_allclose(replay, predicted.probability, atol=1e-7)
-    assert row['fusion'] == mode
+    np.testing.assert_allclose(replay, predicted.probability[predicted.split.eq('test')], atol=1e-7)
     if mode == 'cluster':
-        summary = json.loads((tmp_path/'a/fusion_summary.json').read_text())
+        summary = json.loads((tmp_path/'a/cluster_summary.json').read_text())
         assert summary['training_classes'] == len(split['train'])
         assert summary['training_weight_sum'] == len(split['train'])/2
         assert summary['routing'] == routing
-        assert summary['mean_absolute_attention_change_from_shared_gate'] > .001
-        assert len(pd.read_csv(tmp_path/'a/fusion_assignments.csv')) == n
-        assert 'label' not in pd.read_csv(tmp_path/'a/fusion_assignments.csv')
-        profiles = pd.read_csv(tmp_path/'a/fusion_profiles.csv')
-        assert len(profiles) == 9
-        with np.load(tmp_path/'a/fusion_routing.npz') as data:
-            np.testing.assert_allclose(data['fusion_weights'].sum(1), 1, atol=1e-6)
+        assert summary['mean_absolute_view_weight_change_from_shared_gate'] > .001
+        assert sum(summary['cluster_sizes']['train']) == len(split['train'])
+        clusters = pd.read_csv(tmp_path/'a/clusters.csv')
+        assert len(clusters) == n and 'label' not in clusters
+        weights = clusters[['weight_ndg', 'weight_metrics', 'weight_ast', 'weight_cfg']].sum(1)
+        np.testing.assert_allclose(weights, 1, atol=1e-3)
     else:
-        assert saved['fusion'] is None
+        assert saved['fusion'] is None and not (tmp_path/'a/clusters.csv').exists()
 
 
 def test_removed_community_flags_and_invalid_fusion_options_fail():

@@ -143,11 +143,12 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
         if metadata["metric_conflict_rows"]:
             warnings.append(f"{name}: {metadata['metric_conflict_rows']} rows have identical metrics across different labels; distinct classes retained")
         rows.append(row)
-    for directory, filename in [("ast", "parse_failures.json"), ("cfg", "parse_failures.json"),
-                                ("cfg", "validation_issues.json"), ("ndg", "parse_failures.json"),
-                                ("ndg", "validation_issues.json")]:
-        if json.loads((root / directory / filename).read_text()):
-            errors.append(f"{directory}/{filename} is nonempty")
+    for view, keys in [("ast", ["parse_failures"]), ("cfg", ["parse_failures", "validation_issues"]),
+                       ("ndg", ["parse_failures", "validation_issues"])]:
+        summary = json.loads((root / view / f"{view}_summary.json").read_text())
+        for key in keys:
+            if summary.get(key):
+                errors.append(f"{view}: {summary[key]} {key.replace('_', ' ')} (see {view}_summary.json)")
     fingerprint_paths = [root / "promise_preprocessed_log1p.csv", root / "promise_preprocess_summary.json"]
     if EXCLUSION_POLICY.exists():
         fingerprint_paths.append(EXCLUSION_POLICY)
@@ -161,7 +162,7 @@ def audit(output_root: Path, min_coverage: float = .99) -> dict:
     result['documented_exclusion_policy'] = policy
     destination = root / "quality"
     destination.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows).to_csv(destination / "project_quality.csv", index=False)
+    (destination / "project_quality.csv").unlink(missing_ok=True)  # written by older versions; see data_quality.json
     excluded = frame[frame.source_path.isna()].copy()
     excluded['exclusion_reason'] = [exclusion_reasons.get((r.dataset_name, r.name),
                                   f'unresolved_mapping:{r.match_strategy}') for r in excluded.itertuples(index=False)]
