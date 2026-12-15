@@ -1,181 +1,174 @@
-# Project context: four-view GNN software defect prediction
+# A Multi-View Approach to Software Defect Prediction Using Graph Neural Networks and Clustering
 
-Give this file to anyone (or any AI agent) who needs to understand the project
-quickly. It explains the idea, the data, the pipeline, the model and the rules
-of the work. Details are in [docs/README.md](docs/README.md).
+*A short description of the research idea behind this project: the problem,
+the proposed method, and how it is evaluated.*
 
-## 1. The idea in one paragraph
+## 1. Problem
 
-This is a master's thesis project on **software defect prediction**: given a
-Java class, predict whether it is defective (has at least one bug) or clean.
-Each class is described from **four views**: its syntax tree (**AST**), its
-control-flow graph (**CFG**), its position in the project's dependency graph
-(**NDG**, network dependency graph) and its 20 classic code **metrics**. Each
-graph view is processed by **its own GNN**. The four resulting vectors are
-combined by attention-based **fusion**. **Clustering** is used inside the
-fusion: classes are clustered and each cluster gets its own fusion "expert", so
-different kinds of classes can weight the four views differently.
+Modern software systems are large and complex, and defects in them are costly,
+especially when they are found after release. **Software defect prediction
+(SDP)** aims to point developers to the parts of a system that are most likely
+to contain defects, so that testing and review effort can be focused there.
 
-Two required parts of the design (from the thesis proposal):
-- AST, CFG and NDG must each be processed by a separate GNN.
-- Clustering must be used in the model. The current form is the cluster-routed
-  fusion experts; many other clustering approaches were tried earlier and
-  performed worse.
+In this work the unit of prediction is the **class**: given a Java class, the
+model predicts whether it is *defective* (at least one recorded bug) or *clean*.
 
-## 2. Data
+Early SDP methods used **hand-crafted metrics** (size, complexity, coupling,
+cohesion, inheritance, …) with classical machine learning. Metrics are useful,
+but they summarize a class in a few numbers and lose the structure of the code
+and the relations between classes.
 
-- Source: the **PROMISE** defect repository. Six projects are used:
-  Ant 1.7, Camel 1.2, Lucene 2.4, POI 3.0, Synapse 1.2, Velocity 1.6.
-- 2,600 labeled Java classes in total (1,030 defective, 1,570 clean).
-- Each CSV row = one class: its name, 20 metrics and a bug count.
-  Label = 1 if bug count > 0.
-- Metrics: wmc, dit, noc, cbo, rfc, lcom, ca, ce, npm, lcom3, loc, dam, moa,
-  mfa, cam, ic, cbm, amc, max_cc, avg_cc (transformed with `log1p`).
-- The matching Java **source release** and official **release bytecode** of
-  each project are needed to build the graphs.
-- Input layout: `projects/<project>/<dataset>.csv` + `projects/<project>/<dataset>/` (source).
+Deep learning, and in particular **graph neural networks (GNNs)**, can learn
+from code represented as graphs. Three graph representations are widely used:
 
-## 3. Pipeline
+- **Abstract Syntax Tree (AST):** the syntactic structure of the code.
+- **Control Flow Graph (CFG):** the possible execution paths.
+- **Network Dependency Graph (NDG):** how classes of a project depend on each
+  other (inheritance, calls, field and parameter types, object creation, …).
 
-```text
-PROMISE CSV + Java source + release bytecode
-  │
-  │  scripts/prepare_promise.py  (runs all preparation stages below)
-  ├─ preprocess_promise.py   map every CSV class to its declaration in the source; label; log1p metrics
-  ├─ extract_promise_ast.py  AST per class (JavaParser)
-  ├─ extract_promise_cfg.py  CFG per class (Soot, from bytecode)
-  ├─ extract_promise_ndg.py  one dependency graph per project (JavaParser symbol solver)
-  └─ audit_promise_data.py   checks that labels, sources and all views line up → ready_for_training
-  │                          output: outputs/promise/
-  │
-  │  scripts/evaluate_ndg_within_project.py  (one independent model per project)
-  ├─ split classes 60/20/20 → train / validation / test (classes of the same .java file stay together)
-  ├─ train AST GNN on train classes → freeze → AST embedding per class
-  ├─ train CFG GNN on train classes → freeze → CFG embedding per class
-  ├─ train NDG GNN + metrics projection + fusion + classifier together
-  ├─ choose checkpoint on validation classes; threshold 0.5
-  └─ score test classes once      output: outputs/promise/<run>/summary.md
-```
+## 2. Research gap
 
-### The three graphs
+1. **Single-view models miss information.** Many methods use only one graph
+   (for example only the AST or only the CFG). Each graph captures only one
+   aspect of a program: syntax, behaviour, or its place in the system.
+2. **Early fusion blurs the views.** Multi-view methods usually merge the graphs
+   into one graph *before* the GNN. This mixes nodes and edges of different
+   meaning, and the distinct information of each view can be weakened or lost.
+3. **Not all classes are alike.** A small data-holder class, a complex algorithm
+   class and a central "hub" class fail for different reasons. A single,
+   global way of combining views treats them all the same.
 
-| Graph | What it is | Nodes / edges | Tool |
-| --- | --- | --- | --- |
-| AST | Syntax tree of one class | Syntax nodes (179 node types, 20 features: depth, degree, operator, literal kind, child role, …) / parent→child | JavaParser |
-| CFG | Control flow of all methods of one class | Bytecode statements / 11 edge types (branch true/false, goto, switch, return, throw, exception handler, …) | Soot `ExceptionalUnitGraph` |
-| NDG | Dependencies between classes of one project | Labeled classes / 7 edge types: extends, implements, field type, parameter type, return type, object creation, method call | JavaParser symbol solver |
+## 3. Proposed idea
 
-About 250 classes (interfaces, annotations) have no executable code, so they
-have no CFG; their CFG view is masked (weight exactly zero), not faked.
-
-## 4. Model
+The model looks at every class from **four views** and combines them late, with
+**clustering** deciding how the views are combined for each kind of class.
 
 ```text
-AST graph  → GIN (3 layers) + attention pooling          → AST vector   ─┐
-CFG graph  → edge-aware GATv2 (3 layers) + attn. pooling → CFG vector   ─┤
-NDG        → relational GATv2 (2 layers) over project graph → NDG vector ─┼→ per-view projection
-metrics    → projection                                  → metrics vector┘          │
-                                                                   fusion attention: one weight per view
-                                                                                     │
-                                          weighted views concatenated → MLP → defect probability
+                 ┌──────────────┐
+  AST of class ─►│  AST GNN     │─► syntax vector ───────┐
+                 └──────────────┘                        │
+                 ┌──────────────┐                        │
+  CFG of class ─►│  CFG GNN     │─► control-flow vector ─┤
+                 └──────────────┘                        │     ┌─────────────────────────┐
+                 ┌──────────────┐                        ├────►│ late fusion: attention  │
+  project NDG ──►│  NDG GNN     │─► dependency vector ───┤     │ weights for the 4 views,│──► defective / clean
+                 └──────────────┘                        │     │ chosen per cluster      │
+  20 metrics ───────────────────►   metrics vector ──────┘     └─────────────────────────┘
+                                                                       ▲
+                                         clustering of classes ────────┘
 ```
 
-- **NDG node input:** 19 dependency features per class (in/out counts per
-  relation type, isolation flag, relation diversity), computed from the graph.
-  Metrics are *not* the NDG node input; they are a separate fourth view.
-  Inverse edges are added, so messages flow both ways.
-- **Baseline fusion (`--fusion gated`):** one shared attention gate gives each
-  class four weights (NDG, metrics, AST, CFG) that sum to 1.
-- **Cluster fusion (`--fusion cluster`):** the main thesis model.
-  1. Each project's training classes are clustered (K = 3) by their four
-     projected view vectors (spherical k-means, cosine distance, missing views
-     ignored).
-  2. Each cluster has its own small attention "expert" that weights the four views.
-  3. A class gets soft memberships to the clusters (temperature 0.2) and its
-     view weights are the membership-weighted mix of the experts.
-  4. Centroids are updated online from training classes after every step
-     (momentum 0.8); validation/test classes never update them.
-  - Control: `--fusion-routing uniform` uses the same experts with equal
-    weights, to show whether the clusters themselves matter.
+### 3.1 Four views, each with its own encoder
 
-Code: `src/thesis_project/models/` (`ast_encoder.py`, `cfg_encoder.py`,
-`ndg_encoder.py`, `cluster_fusion.py`), training in
-`src/thesis_project/training/`.
+| View | What it captures | Encoder |
+| --- | --- | --- |
+| AST | Syntax and structure of the class's code | GIN (graph isomorphism network) with attention pooling |
+| CFG | Control flow of all its methods (branches, loops, returns, exceptions), built from compiled bytecode | Edge-aware graph attention network (GATv2) with attention pooling |
+| NDG | The class's position in the project: what it depends on and what depends on it (7 dependency types) | Relational graph attention network over the whole project graph |
+| Metrics | The 20 classic PROMISE metrics (size, complexity, coupling, cohesion, …) | Learned projection |
 
-## 5. Training and evaluation protocol
+Each graph is processed by **its own GNN**, so the specific information of each
+representation is preserved. The AST and CFG are per-class graphs; the NDG is
+one graph per project in which every class is a node, so its GNN can pass
+information between related classes.
 
-- **Within-project:** each project has its own model; projects are never mixed.
-- **Transductive:** the whole project graph is visible, but test labels are
-  hidden (set to NaN) during training, checkpoint choice and threshold choice.
-- **Loss:** class-weighted binary cross entropy; AdamW, lr 0.001.
-- **Checkpoint choice:** exponential moving average (0.9) of the NDG/fusion
-  weights, lowest validation loss, not before epoch 10. **Threshold:** 0.5.
-- **Metrics:** F1 (defective class), MCC, PR AUC, ROC AUC, precision, recall,
-  Brier. A run's score = equal-weight mean over the six projects.
-- **Seeds:** one seed = one random split, and results vary a lot between
-  splits. Changes are decided on 5 *development* seeds (17, 29, 71, 101, 2027).
-  The reported numbers come from 5 *final* seeds (3, 11, 53, 97, 1009), run
-  once at the end. `scripts/run_seeds.py` runs and summarizes several seeds.
+### 3.2 Late fusion with attention
 
-## 6. Current results (final seeds, mean over 5 seeds)
+The four vectors of a class are combined only **after** encoding (late fusion).
+An attention mechanism gives each view a weight for this particular class (for
+example "for this class, the dependency view matters most"). The weighted views
+are then combined and classified. If a view does not exist for a class (an
+interface has no executable code, so no CFG), it gets weight zero rather than a
+fake graph.
 
-| Metric | Baseline | Cluster fusion | Uniform control |
-| --- | ---: | ---: | ---: |
-| F1 | 0.6458 | 0.6471 | 0.6456 |
-| MCC | 0.3804 | 0.3830 | 0.3811 |
-| PR AUC | 0.6906 | 0.6889 | 0.6893 |
-| ROC AUC | 0.7777 | 0.7765 | 0.7763 |
+### 3.3 Clustering: different fusion for different kinds of classes
 
-Cluster fusion is on par with the baseline (differences far below the
-seed-to-seed spread of about ±0.02–0.04 F1). An earlier single-seed result
-(seed 43: 0.672 vs 0.696) did not hold across seeds.
+The original plan was to add cluster labels as extra input features. In practice
+this lowered prediction quality, as did several other uses of clustering
+(community detection on the dependency graph, density-based clustering,
+clustering of embeddings or metrics). The form that works is to use clustering
+**inside the fusion**:
 
-Tried and **rejected** (they lowered F1 or MCC on the development seeds):
-model ensembles, zero-initialized cluster experts, per-cluster classifier
-heads, cluster defect-rate features, size-aware pooling, AST LayerNorm, reverse
-CFG edges, metrics as NDG node input, edge-count weights. Many earlier
-clustering ideas (HDBSCAN, Leiden communities, embedding clustering, metric
-clusters) were also tried before and were worse than the baseline.
+1. The classes of a project are grouped into **K = 3 clusters** by their four
+   view vectors, so each cluster contains classes that look similar across views.
+2. Each cluster has its own small **attention expert** that learns how to weight
+   the four views for that kind of class.
+3. A class belongs to the clusters softly (for example 70 % / 20 % / 10 %), and
+   its view weights are the mixture of the experts' weights.
+4. The cluster centres are updated during training from the training classes
+   only, so they follow the representations as the model learns.
 
-Known open issue: about two thirds of the selected NDG/fusion checkpoints are
-the first allowed epoch (10), so training may stop too early; a better,
-pre-planned selection rule is the most promising next step.
+The hypothesis is that **groups of similar classes benefit from similar ways of
+combining the views**, for example that dependency information matters more for
+highly connected classes and syntax for complex standalone ones.
 
-## 7. Rules for working on this project
+## 4. Research questions
 
-- **Results must not go down.** A change is kept only if the mean F1 over the
-  development seeds does not drop and MCC drops by at most 0.005, for both the
-  baseline and the cluster model. Apply every shared change to both models.
-- New ideas go behind a command-line option first, default off, so old results
-  stay reproducible.
-- Never use test labels for any decision; never pick seeds by their result.
-- Git: one branch per step, merged into `dev` with a merge commit (`--no-ff`).
-- `docs/` explains only how the code works; experiment records and old notes
-  are kept locally in the git-ignored `archive/` folder.
+1. Does combining AST, CFG, NDG and metrics with separate GNNs and late fusion
+   give a strong class-level defect predictor on PROMISE projects?
+2. Does cluster-specific fusion improve on a single shared fusion?
+3. Do the clusters themselves matter, or only the extra fusion capacity they add?
 
-## 8. Quick commands
+## 5. Evaluation design
 
-```bash
-# setup
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e . --no-deps
+- **Data:** six Java projects from the PROMISE repository (Ant 1.7, Camel 1.2,
+  Lucene 2.4, POI 3.0, Synapse 1.2, Velocity 1.6), 2,600 labeled classes
+  (about 40 % defective). Each class is matched to its source code and compiled
+  bytecode to build the three graphs.
+- **Within-project prediction:** one model per project. Classes are split
+  60/20/20 into training, validation and test sets; classes from the same source
+  file are kept in the same set so the model cannot "recognize" a file.
+- **No test leakage:** test labels are hidden during training and during every
+  choice (checkpoint, threshold).
+- **Compared models:**
+  - *Baseline:* the same four-view model with one shared attention fusion.
+  - *Cluster fusion:* the proposed cluster-specific fusion.
+  - *Uniform control:* the same experts mixed equally, without clusters. It
+    separates the effect of clustering from the effect of having more parameters.
+- **Metrics:** F1 and MCC (main), PR AUC, ROC AUC, precision, recall, Brier score,
+  averaged equally over the six projects.
+- **Robustness:** results change noticeably from one random split to another, so
+  every model is run with several random seeds. Design decisions are made on five
+  development seeds; the reported numbers come from five separate final seeds that
+  are run only once at the end.
 
-# prepare all data (needs JDK 17+)
-.venv/bin/python scripts/prepare_promise.py --projects-root projects
+## 6. Findings so far
 
-# one run of each model
-.venv/bin/python scripts/evaluate_ndg_within_project.py --fusion gated \
-  --require-all-projects --device cpu --seed 3 --output-dir outputs/promise/runs/baseline_seed3
-.venv/bin/python scripts/evaluate_ndg_within_project.py --fusion cluster --fusion-clusters 3 \
-  --fusion-routing cluster --require-all-projects --device cpu --seed 3 \
-  --output-dir outputs/promise/runs/cluster_seed3
+On the five final seeds (mean over seeds):
 
-# several seeds + comparison table
-.venv/bin/python scripts/run_seeds.py run --root outputs/promise/final --seeds final \
-  --models baseline cluster cluster_uniform
-.venv/bin/python scripts/run_seeds.py summarize --reference baseline \
-  --group baseline=outputs/promise/final/baseline --group cluster=outputs/promise/final/cluster \
-  --output outputs/promise/final/summary
+| Model | F1 | MCC | PR AUC | ROC AUC |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline (shared fusion) | 0.646 | 0.380 | 0.691 | 0.778 |
+| Cluster fusion | 0.647 | 0.383 | 0.689 | 0.777 |
+| Uniform control | 0.646 | 0.381 | 0.689 | 0.776 |
 
-# tests
-.venv/bin/python -m pytest -q
-```
+- The four-view model with separate GNNs and late fusion is a working defect
+  predictor (F1 ≈ 0.65, ROC AUC ≈ 0.78).
+- Cluster fusion performs **on par** with the shared fusion: slightly higher F1
+  and MCC, slightly lower AUC, all well within the variation between seeds.
+- An earlier single-seed experiment suggested a larger gain (F1 0.672 → 0.696),
+  which did not hold across seeds. Evaluating on several seeds was therefore essential.
+- Changing how training stops (averaging weights over steps and not stopping too
+  early) improved both models by about 2.5 F1 points; it mattered more than the
+  fusion design.
+
+## 7. Contributions
+
+1. A class-level defect prediction model that encodes **AST, CFG and NDG with
+   separate GNNs** and combines them with the metrics through **late attention
+   fusion**, avoiding the information loss of early graph merging.
+2. A way to use **clustering inside the fusion** (cluster-specific attention
+   experts with soft membership and online centres), instead of as extra input
+   features.
+3. A careful evaluation protocol: grouped splits, hidden test labels, a control
+   model for the clustering effect, and separate development and final seeds.
+
+## 8. Limitations and future work
+
+- The clustering gain is not yet reliable; better ways to let the cluster
+  experts specialize (for example longer training or a different stopping rule)
+  are a natural next step.
+- Only six Java projects and within-project prediction are studied; predicting
+  defects for a new project (cross-project) is future work.
+- Dependency graphs are static: reflection and runtime dispatch are not captured.
+- PROMISE defect labels are historical and may contain noise.
