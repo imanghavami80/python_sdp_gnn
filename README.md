@@ -112,6 +112,9 @@ and edges are visible, test labels are withheld.
 
 ## Documentation and checks
 
+[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) summarizes the whole project in one file
+(idea, data, pipeline, model, protocol, results and working rules).
+
 [docs/README.md](docs/README.md) explains the whole flow in one picture and lists
 every document in reading order: data preparation, the three graph extractions,
 the AST/CFG/NDG encoders, fusion and cluster fusion, training and evaluation,
