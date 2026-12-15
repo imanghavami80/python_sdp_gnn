@@ -1,9 +1,9 @@
-# Source mapping and data cleaning
+# Preprocessing: source mapping and data cleaning
 
-Run all preparation stages and their final audit with:
+**Implementation:** `scripts/preprocess_promise.py` (run by `scripts/prepare_promise.py`).
 
 ```bash
-.venv/bin/python scripts/prepare_promise.py --projects-root projects
+.venv/bin/python scripts/preprocess_promise.py --projects-root projects
 ```
 
 Input layout: `projects/<project>/<dataset>.csv` and
@@ -40,6 +40,6 @@ Missing-source records remain in accounting but do not enter training.
 Identical metric vectors with different labels are reported, not automatically
 deleted: different classes can share the same limited metric description.
 
-The final [quality audit](data_preparation.md) verifies source/label/view
+The final [quality audit](preparation.md) verifies source/label/view
 alignment and writes `outputs/promise/quality/data_quality.md` and JSON/CSV
 reports. The default minimum source coverage is 99% per project.

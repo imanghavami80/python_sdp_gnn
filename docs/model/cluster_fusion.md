@@ -1,4 +1,4 @@
-# Online cluster-routed attention fusion
+# Cluster fusion: online cluster-routed attention
 
 **Implementation:** `src/thesis_project/models/cluster_fusion.py`, integrated by
 `models/ndg_encoder.py`, `training/within_project.py` and
@@ -85,13 +85,15 @@ are updated from training rows only; validation/test rows are never direct
 fitting observations. The underlying NDG is transductive, so held-out unlabeled
 features may still influence training-node embeddings through graph edges.
 
-Validation loss selects the complete checkpoint, including centroid buffers.
-Validation F1 selects the threshold. Inference uses those saved centroids without
-refitting. AST and CFG encoders remain frozen throughout NDG/fusion training.
+Checkpoint selection is the same as for the baseline (validation loss of the
+EMA-averaged weights, from epoch 10; see
+[training](../training/training_and_evaluation.md)). The saved checkpoint holds
+the centroids of the selected step, and the decision threshold is 0.5.
+Inference uses those saved centroids without refitting. AST and CFG encoders remain frozen throughout NDG/fusion training.
 
 ## Run and settings
 
-After [preparation](../pipeline/data_preparation.md):
+After [preparation](../data/preparation.md):
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
@@ -101,10 +103,10 @@ After [preparation](../pipeline/data_preparation.md):
 ```
 
 Defaults: `--fusion-temperature 0.2`, `--fusion-momentum 0.8`. Use a fresh output
-directory. `--fusion gated` selects the baseline. An optional diagnostic control,
+directory. `--fusion gated` selects the baseline. A control,
 `--fusion cluster --fusion-routing uniform`, averages the same experts with
-`1/K` routes; it is reported alongside the final results to separate the effect
-of cluster routing from that of the extra expert parameters.
+`1/K` routes. Comparing it with cluster routing separates the effect of the
+clusters from the effect of the extra expert parameters.
 Changing K or temperature requires a declared validation-based selection plan,
 not choosing the best test result.
 
@@ -123,12 +125,4 @@ The saved Silhouette is **initial**, training-only cosine Silhouette on
 zero-masked concatenated descriptors. It differs from the exact masked routing
 distance and does not measure final defect-prediction quality. Cluster IDs are
 local to a project/run; cluster 0 is not a universal software category.
-
-On the five held-out final seeds ([report](../../experiments/step10_final_results.md))
-cluster fusion reaches macro F1 0.6471 against 0.6458 for the gated baseline and
-0.6456 for uniform routing; MCC is 0.3830, 0.3804 and 0.3811. The differences are
-much smaller than the seed-to-seed spread, so cluster fusion performs on par with
-the baseline rather than clearly better. The earlier single-seed result
-(seed 43: F1 0.6716 vs 0.6963, [report](../../experiments/seed43_baseline_vs_cluster.md))
-did not hold across seeds. Attention patterns are descriptive, not causal
-explanations.
+Attention patterns are descriptive, not causal explanations.

@@ -8,8 +8,7 @@ The AST encoder converts one variable-size class AST into one fixed-size class
 embedding. During supervised encoder training, a classifier head maps that
 embedding to a defect logit. The four-view fusion module consumes the learned embedding.
 
-The current preparation supplies 2,600 class-scoped JavaParser ASTs with no
-fallbacks. See the [preparation report](../pipeline/data_preparation.md).
+Its input graphs come from [AST extraction](../data/ast_extraction.md).
 
 ## Input Contract
 
@@ -44,8 +43,8 @@ but should stay enabled in the main pipeline.
 1. Embed `node_type_id` using a trainable lookup table.
 2. Concatenate node-type and syntax embeddings with numeric features.
 3. Project the combined vector into the hidden dimension.
-4. Apply multiple GIN layers with normalization, activation, dropout, and
-   residual behavior.
+4. Apply three GIN layers (BatchNorm, activation, dropout, residual). Edges are
+   used in both directions, so information flows from parents to children and back.
 5. Use gated attention pooling to aggregate all AST nodes into one class vector.
 6. Project the pooled vector to the configured output dimension.
 

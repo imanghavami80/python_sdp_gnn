@@ -40,10 +40,11 @@ in fusion. Interfaces with real static initialization can still have a CFG.
 Other extraction failures make the command fail.
 
 Tensors, vocabularies, `graph_index.csv` (with provenance) and the summary are
-written under `outputs/promise/cfg/`; compiler and Soot logs go to the build cache. Every real CFG retains its source and bytecode hashes.
+written under `outputs/promise/cfg/`; compiler and Soot logs go to the build cache. Every real
+CFG retains its source and bytecode hashes.
 
-The current preparation generated 2,350 real CFGs and recorded 250 verified
-non-executable classes, with zero extraction or graph-validation failures.
-See the [preparation report](data_preparation.md) for per-project coverage.
+The Java side of the extraction is described in [Soot backend](soot_backend.md);
+the encoder that consumes these graphs in [CFG encoder](../model/cfg_encoder.md).
+Coverage is in [data preparation](preparation.md).
 
 [Soot ExceptionalUnitGraph API](https://javadoc.io/static/ca.mcgill.sable/soot/4.1.0/soot/toolkits/graph/ExceptionalUnitGraph.html)

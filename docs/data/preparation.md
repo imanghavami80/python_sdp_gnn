@@ -1,4 +1,4 @@
-# Data preparation and coverage
+# Data preparation
 
 ## Inputs and releases
 
@@ -61,10 +61,9 @@ from the repository root, use:
 Prepared graphs are not trained embeddings. The evaluation command trains AST
 and CFG first, then NDG and fusion. No separate embedding training is required.
 
-## Verified coverage
+## Coverage of the current data
 
-Snapshot: regenerated 2026-12-15; tensors are byte-identical to the inputs used
-for all reported experiments ([final results](../../experiments/step10_final_results.md)).
+Counts produced by the current preparation of the six projects:
 
 | Dataset | Mapped/raw classes | Defective/clean | AST | Real CFG | Masked CFG | Forward NDG edges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -134,9 +133,10 @@ Before training, check project eligibility without fitting any neural model:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --preflight-only --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/runs/preflight_seed43
+  --preflight-only --require-all-projects --device cpu \
+  --output-dir outputs/promise/runs/preflight
 ```
 
-Use a fresh output directory. For the verified seed-43 inputs, all six projects
-are eligible. Scaling and imputation are fitted later using training rows only.
+Use a fresh output directory. With the current data all six projects are
+eligible. Scaling and imputation are fitted later using training rows only.
+Next: [preprocessing](preprocessing.md), then the three extraction stages.

@@ -9,9 +9,8 @@ embedding. Unlike the AST model, control-flow semantics are carried heavily by
 typed edges, so the encoder passes learned relation embeddings directly into
 graph attention.
 
-The current preparation supplies 2,350 real class CFGs. The other 250 classes
-have no executable bytecode and keep a masked CFG view. See the
-[preparation report](../pipeline/data_preparation.md).
+Its input graphs come from [CFG extraction](../data/cfg_extraction.md). Classes
+without executable bytecode have no CFG and keep a masked CFG view.
 
 ## Input Contract
 
@@ -79,7 +78,7 @@ Adds a binary classifier head for supervised CFG embedding training.
 Preparation generates real CFGs only. A class with no concrete bytecode methods
 has no CFG graph; its availability mask is false and its zero-filled embedding
 cannot influence fusion. Classes with extraction errors make preparation fail.
-The loader also rejects historical placeholder graphs as training inputs.
+The loader also rejects placeholder graphs written by older extractor versions.
 
 ## Outputs
 

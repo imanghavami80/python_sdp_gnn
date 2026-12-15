@@ -31,8 +31,8 @@ schema (`syntax_schema.json`), `graph_index.csv` and `ast_summary.json` under
 and the command exits unsuccessfully. Successful preparation requires one
 strict AST per mapped sample.
 
-The current preparation generated 2,600 ASTs with zero failures.
-These are source graphs; learned embeddings are produced during the baseline
-training run. See the [preparation report](data_preparation.md).
+These are source graphs; the AST embeddings are learned later, during training
+(see [AST encoder](../model/ast_encoder.md)). Coverage is in
+[data preparation](preparation.md).
 
 [JavaParser source and documentation](https://github.com/javaparser/javaparser)

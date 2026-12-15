@@ -34,7 +34,6 @@ NDG and Metrics must be available for every node. AST/CFG may be masked.
 
 Metrics, AST and CFG do not enter these graph updates. The extracted graph has
 seven forward relation types; message passing has fourteen after inverse edges.
-The collection's 18,971 edge count refers to forward extraction only.
 
 ## Late fusion and output
 
@@ -55,6 +54,5 @@ return memberships, effective routes and expert attention. These are diagnostics
 not causal explanations. `return_fusion_inputs=True` exposes projected views for
 training-only centroid initialization and updates.
 
-See [four-view flow](../features/four_view_dependency_inputs.md),
-[cluster fusion](../features/cluster_fusion.md) and
-[evaluation](../training/evaluate_ndg_within_project.md).
+See [model overview](overview.md), [cluster fusion](cluster_fusion.md) and
+[training and evaluation](../training/training_and_evaluation.md).

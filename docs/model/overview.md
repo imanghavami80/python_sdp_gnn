@@ -1,4 +1,4 @@
-# Four-view model flow
+# Model overview: four views and fusion
 
 ## Prediction unit
 
@@ -13,8 +13,8 @@ remain together in train, validation or test. Each project has its own model.
 | NDG | Typed project dependencies and dependency signatures | Relational GATv2 | Contextual dependency embedding |
 | Metrics | 20 log1p PROMISE metrics | Learned view projection | Metrics embedding |
 
-The current preparation has 2,600 samples. Every sample has an AST, NDG node and
-Metrics vector. The 250 non-executable classes have an unavailable CFG slot.
+Every class has an AST, an NDG node and a Metrics vector. Classes without
+executable code (interfaces, annotations) have no CFG; their CFG slot is masked.
 
 ```text
 AST graph ----------------> AST GIN -> attention pooling ------+
@@ -70,11 +70,13 @@ and centroid updates. An unavailable view is not evidence of zero program conten
 The evaluator trains AST and CFG on training classes with validation-controlled
 checkpoint selection, then freezes both encoders. It jointly trains NDG,
 Metrics/fusion projections and the final classifier. See
-[training and evaluation](../training/evaluate_ndg_within_project.md).
+[training and evaluation](../training/training_and_evaluation.md).
 
 Embedding matrices are not saved, to keep run folders small. They can be
 recomputed exactly from `projects/<project>/checkpoints/ndg.pt`, which stores
 the model and its inputs (`model.encoder(**model_inputs, return_attention=True)`).
 
-Current results are in the [final report](../../experiments/step10_final_results.md).
 Attention weights describe the model; they are not causal importance estimates.
+
+Details: [AST encoder](ast_encoder.md), [CFG encoder](cfg_encoder.md),
+[NDG encoder and fusion](ndg_encoder.md), [cluster fusion](cluster_fusion.md).
