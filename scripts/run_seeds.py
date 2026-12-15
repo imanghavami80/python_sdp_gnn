@@ -55,7 +55,7 @@ def run_directory(root: Path, model: str, seed: int) -> Path:
 
 
 def is_finished(directory: Path) -> bool:
-    return (directory / "within_project_summary.json").is_file()
+    return (directory / "summary.json").is_file()
 
 
 def run(args: argparse.Namespace) -> None:
@@ -88,11 +88,11 @@ def run(args: argparse.Namespace) -> None:
 
 
 def load_group(root: Path) -> dict[int, pd.DataFrame]:
-    """Map seed -> project_metrics.csv for every finished run under ``root``."""
+    """Map seed -> metrics.csv for every finished run under ``root``."""
     runs = {}
     for directory in sorted(root.glob("seed_*")):
         if is_finished(directory):
-            runs[int(directory.name.removeprefix("seed_"))] = pd.read_csv(directory / "project_metrics.csv")
+            runs[int(directory.name.removeprefix("seed_"))] = pd.read_csv(directory / "metrics.csv")
     return runs
 
 
@@ -106,7 +106,7 @@ def split_fingerprint(run_dir: Path) -> str:
 
 def seed_macro(project_metrics: pd.DataFrame) -> dict[str, float]:
     """Equal-project macro mean of the neural model's test metrics for one run."""
-    return {metric: float(pd.to_numeric(project_metrics[f"model_{metric}"]).mean()) for metric in METRICS}
+    return {metric: float(pd.to_numeric(project_metrics[metric]).mean()) for metric in METRICS}
 
 
 def summarize_groups(groups: dict[str, dict[int, pd.DataFrame]], reference: str | None) -> dict:
@@ -131,7 +131,7 @@ def summarize_groups(groups: dict[str, dict[int, pd.DataFrame]], reference: str 
             mean={m: float(table[m].mean()) for m in METRICS} if seeds else {},
             sd={m: float(table[m].std(ddof=1)) if len(seeds) > 1 else None for m in METRICS} if seeds else {},
             per_project_mean={
-                str(project): {m: float(pd.to_numeric(frame[f"model_{m}"]).mean()) for m in METRICS}
+                str(project): {m: float(pd.to_numeric(frame[m]).mean()) for m in METRICS}
                 for project, frame in per_project.groupby("project")
             } if seeds else {},
         )

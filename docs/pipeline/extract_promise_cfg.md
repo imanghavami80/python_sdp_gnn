@@ -39,8 +39,8 @@ concrete methods is recorded in `unavailable_views.csv`; its CFG view is masked
 in fusion. Interfaces with real static initialization can still have a CFG.
 Other extraction failures make the command fail.
 
-Graphs, tensors, provenance, logs and summaries are written under
-`outputs/promise/cfg/`. Every real CFG retains its source and bytecode hashes.
+Tensors, vocabularies, `graph_index.csv` (with provenance) and the summary are
+written under `outputs/promise/cfg/`; compiler and Soot logs go to the build cache. Every real CFG retains its source and bytecode hashes.
 
 The current preparation generated 2,350 real CFGs and recorded 250 verified
 non-executable classes, with zero extraction or graph-validation failures.

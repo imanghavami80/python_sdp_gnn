@@ -672,21 +672,20 @@ def build_tensors(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> d
     }
 
 
-def prepare_dirs(output_dir: Path, build_dir: Path, clean: bool) -> tuple[Path, Path, Path]:
-    graphs_dir = output_dir / "graphs"
+def prepare_dirs(output_dir: Path, build_dir: Path, clean: bool) -> tuple[Path, Path]:
+    graphs_dir = output_dir / "graphs"  # written by older versions; removed on a clean run
     tensors_dir = output_dir / "tensors"
-    logs_dir = output_dir / "logs"
+    logs_dir = build_dir / "logs"  # compiler and Soot output, only needed to debug a failed build
     output_dir.mkdir(parents=True, exist_ok=True)
     if clean:
         shutil.rmtree(graphs_dir, ignore_errors=True)
+        shutil.rmtree(output_dir / "logs", ignore_errors=True)  # written by older versions
         shutil.rmtree(tensors_dir, ignore_errors=True)
-        shutil.rmtree(logs_dir, ignore_errors=True)
         shutil.rmtree(build_dir, ignore_errors=True)
-    graphs_dir.mkdir(parents=True, exist_ok=True)
     tensors_dir.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
     build_dir.mkdir(parents=True, exist_ok=True)
-    return graphs_dir, tensors_dir, logs_dir
+    return tensors_dir, logs_dir
 
 
 def load_source_roots(summary_path: Path) -> dict[str, Path]:
@@ -836,8 +835,8 @@ def write_graph_outputs(
     source_path: str,
     label: int | None,
     extraction_mode: str,
-    graphs_dir: Path,
     tensors_dir: Path,
+    issues: list[dict[str, str]],
 ) -> dict[str, Any]:
     gid = graph_id(dataset_name, class_name)
     graph = result["graph"]
@@ -855,8 +854,8 @@ def write_graph_outputs(
     for node in graph["nodes"]:
         node["file_id"] = class_name
 
+    issues.extend(edge_semantic_issues(gid, graph))
     safe_name = sanitize_filename(gid)
-    graph_path = graphs_dir / f"{safe_name}.json"
     x_path = tensors_dir / f"{safe_name}_x.npy"
     node_type_path = tensors_dir / f"{safe_name}_node_type_id.npy"
     edge_index_path = tensors_dir / f"{safe_name}_edge_index.npy"
@@ -864,7 +863,6 @@ def write_graph_outputs(
     stmt_kind_path = tensors_dir / f"{safe_name}_stmt_kind_id.npy"
     invoke_kind_path = tensors_dir / f"{safe_name}_invoke_kind_id.npy"
 
-    graph_path.write_text(json.dumps(graph, indent=2), encoding="utf-8")
     np.save(x_path, tensors["x"])
     np.save(node_type_path, tensors["node_type_id"])
     np.save(stmt_kind_path, tensors["stmt_kind_id"])
@@ -888,7 +886,6 @@ def write_graph_outputs(
         "bytecode_origin": graph.get("bytecode_origin"),
         "bytecode_sha256": graph.get("bytecode_sha256"),
         "source_alignment": graph.get("source_alignment"),
-        "graph_json": str(graph_path),
         "x_npy": str(x_path),
         "node_type_id_npy": str(node_type_path),
         "stmt_kind_id_npy": str(stmt_kind_path),
@@ -932,41 +929,46 @@ def validate_outputs(index_rows: list[dict[str, Any]]) -> list[dict[str, str]]:
         if edge_index.size and (edge_index.min() < 0 or edge_index.max() >= row["num_nodes"]):
             issues.append({"graph_id": row["graph_id"], "issue": "edge_index_out_of_bounds"})
 
-        graph = json.loads(Path(row["graph_json"]).read_text(encoding="utf-8"))
-        nodes = {int(node["id"]): node for node in graph["nodes"]}
-        seen_edges: set[tuple[int, int, str]] = set()
-        for edge in graph["edges"]:
-            source = int(edge["source"])
-            target = int(edge["target"])
-            edge_name = str(edge["edge_type"])
-            edge_key = (source, target, edge_name)
-            if edge_key in seen_edges:
-                issues.append({"graph_id": row["graph_id"], "issue": "duplicate_typed_edge"})
-            seen_edges.add(edge_key)
-            if source not in nodes or target not in nodes:
-                continue
-            if nodes[source]["method_id"] != nodes[target]["method_id"]:
-                issues.append({"graph_id": row["graph_id"], "issue": "cross_method_cfg_edge"})
-            if edge_name == "CFG_ENTRY" and nodes[source]["node_type"] != "ENTRY":
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_entry_edge"})
-            elif edge_name in {"CFG_BRANCH_TRUE", "CFG_BRANCH_FALSE"} and nodes[source]["node_type"] != "CONDITION":
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_branch_edge"})
-            elif edge_name.startswith("CFG_SWITCH_") and nodes[source]["node_type"] != "SWITCH":
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_switch_edge"})
-            elif edge_name == "CFG_GOTO" and nodes[source]["stmt_kind"] != "GOTO":
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_goto_edge"})
-            elif edge_name == "CFG_RETURN" and (
-                nodes[source]["node_type"] != "RETURN" or nodes[target]["node_type"] != "EXIT"
-            ):
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_return_edge"})
-            elif edge_name == "CFG_THROW" and (
-                nodes[source]["node_type"] != "THROW" or nodes[target]["node_type"] != "EXIT"
-            ):
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_throw_edge"})
-            elif edge_name == "CFG_EXCEPTION_HANDLER" and nodes[target]["node_type"] != "CATCH":
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_exception_handler_edge"})
-            elif edge_name == "CFG_EXCEPTION_EXIT" and nodes[target]["node_type"] != "EXIT":
-                issues.append({"graph_id": row["graph_id"], "issue": "invalid_exception_exit_edge"})
+    return issues
+
+
+def edge_semantic_issues(gid: str, graph: dict[str, Any]) -> list[dict[str, str]]:
+    """Check edge kinds against node kinds on the in-memory graph before saving tensors."""
+    issues: list[dict[str, str]] = []
+    nodes = {int(node["id"]): node for node in graph["nodes"]}
+    seen_edges: set[tuple[int, int, str]] = set()
+    for edge in graph["edges"]:
+        source = int(edge["source"])
+        target = int(edge["target"])
+        edge_name = str(edge["edge_type"])
+        edge_key = (source, target, edge_name)
+        if edge_key in seen_edges:
+            issues.append({"graph_id": gid, "issue": "duplicate_typed_edge"})
+        seen_edges.add(edge_key)
+        if source not in nodes or target not in nodes:
+            continue
+        if nodes[source]["method_id"] != nodes[target]["method_id"]:
+            issues.append({"graph_id": gid, "issue": "cross_method_cfg_edge"})
+        if edge_name == "CFG_ENTRY" and nodes[source]["node_type"] != "ENTRY":
+            issues.append({"graph_id": gid, "issue": "invalid_entry_edge"})
+        elif edge_name in {"CFG_BRANCH_TRUE", "CFG_BRANCH_FALSE"} and nodes[source]["node_type"] != "CONDITION":
+            issues.append({"graph_id": gid, "issue": "invalid_branch_edge"})
+        elif edge_name.startswith("CFG_SWITCH_") and nodes[source]["node_type"] != "SWITCH":
+            issues.append({"graph_id": gid, "issue": "invalid_switch_edge"})
+        elif edge_name == "CFG_GOTO" and nodes[source]["stmt_kind"] != "GOTO":
+            issues.append({"graph_id": gid, "issue": "invalid_goto_edge"})
+        elif edge_name == "CFG_RETURN" and (
+            nodes[source]["node_type"] != "RETURN" or nodes[target]["node_type"] != "EXIT"
+        ):
+            issues.append({"graph_id": gid, "issue": "invalid_return_edge"})
+        elif edge_name == "CFG_THROW" and (
+            nodes[source]["node_type"] != "THROW" or nodes[target]["node_type"] != "EXIT"
+        ):
+            issues.append({"graph_id": gid, "issue": "invalid_throw_edge"})
+        elif edge_name == "CFG_EXCEPTION_HANDLER" and nodes[target]["node_type"] != "CATCH":
+            issues.append({"graph_id": gid, "issue": "invalid_exception_handler_edge"})
+        elif edge_name == "CFG_EXCEPTION_EXIT" and nodes[target]["node_type"] != "EXIT":
+            issues.append({"graph_id": gid, "issue": "invalid_exception_exit_edge"})
     return issues
 
 
@@ -1006,7 +1008,7 @@ def main() -> None:
     if not summary_path.exists():
         raise FileNotFoundError(f"Missing preprocessing summary: {summary_path}. Run scripts/preprocess_promise.py first.")
 
-    graphs_dir, tensors_dir, logs_dir = prepare_dirs(output_dir, build_dir, clean=not args.no_clean)
+    tensors_dir, logs_dir = prepare_dirs(output_dir, build_dir, clean=not args.no_clean)
     (output_dir / "node_type_vocab.json").write_text(json.dumps(NODE_TYPE_TO_ID, indent=2), encoding="utf-8")
     (output_dir / "stmt_kind_vocab.json").write_text(json.dumps(STMT_KIND_TO_ID, indent=2), encoding="utf-8")
     (output_dir / "invoke_kind_vocab.json").write_text(json.dumps(INVOKE_KIND_TO_ID, indent=2), encoding="utf-8")
@@ -1022,6 +1024,7 @@ def main() -> None:
 
     index_rows: list[dict[str, Any]] = []
     parse_failures: list[dict[str, str]] = []
+    semantic_issues: list[dict[str, str]] = []
     dataset_summaries: list[dict[str, Any]] = []
     unavailable_rows: list[dict[str, Any]] = []
 
@@ -1113,8 +1116,8 @@ def main() -> None:
                 source_path=source_path,
                 label=label,
                 extraction_mode=extraction_mode,
-                graphs_dir=graphs_dir,
                 tensors_dir=tensors_dir,
+                issues=semantic_issues,
             )
             index_rows.append(index_row)
 
@@ -1147,7 +1150,7 @@ def main() -> None:
     cfg_index_path = output_dir / "graph_index.csv"
     cfg_index.to_csv(cfg_index_path, index=False)
 
-    validation_issues = validate_outputs(index_rows)
+    validation_issues = semantic_issues + validate_outputs(index_rows)
     total_nodes = int(sum(row["num_nodes"] for row in index_rows))
     total_edges = int(sum(row["num_edges"] for row in index_rows))
     total_methods = int(sum(row["num_methods"] for row in index_rows))
@@ -1163,6 +1166,8 @@ def main() -> None:
         "placeholder_graphs": int(sum(1 for row in index_rows if row["extraction_mode"] == "placeholder")),
         "parse_failures": int(len(parse_failures)),
         "validation_issues": int(len(validation_issues)),
+        "parse_failure_details": parse_failures,
+        "validation_issue_details": validation_issues,
         "total_nodes": total_nodes,
         "total_edges": total_edges,
         "total_methods": total_methods,
@@ -1190,8 +1195,6 @@ def main() -> None:
     summary_path = output_dir / "cfg_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     pd.DataFrame(unavailable_rows, columns=["dataset_name", "name", "source_path", "source_kind", "reason"]).to_csv(output_dir / "unavailable_views.csv", index=False)
-    (output_dir / "parse_failures.json").write_text(json.dumps(parse_failures, indent=2), encoding="utf-8")
-    (output_dir / "validation_issues.json").write_text(json.dumps(validation_issues, indent=2), encoding="utf-8")
     print(
         "PROMISE CFG extraction finished. "
         f"datasets={len(dataset_summaries)} graphs_generated={len(index_rows)} "
@@ -1201,7 +1204,8 @@ def main() -> None:
     print(f"index={cfg_index_path}")
     print(f"summary={summary_path}")
     if parse_failures or validation_issues:
-        raise SystemExit("CFG extraction incomplete: see parse_failures.json and validation_issues.json. No substitute graphs were generated.")
+        raise SystemExit("CFG extraction incomplete: see parse_failure_details and validation_issue_details "
+                         "in cfg_summary.json. No substitute graphs were generated.")
 
 
 if __name__ == "__main__":

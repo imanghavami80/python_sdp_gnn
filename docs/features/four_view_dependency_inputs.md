@@ -72,12 +72,9 @@ checkpoint selection, then freezes both encoders. It jointly trains NDG,
 Metrics/fusion projections and the final classifier. See
 [training and evaluation](../training/evaluate_ndg_within_project.md).
 
-`projects/<project>/file_view_embeddings.npz` saves `ndg`, `metrics`, `ast` and
-`cfg`, each `[number_of_classes, hidden_dim]`, plus `node_names`, `view_mask` and
-`fusion_weights`. These are the selected model's projected vectors, including
-view identity, in NDG node order. Missing vectors are zero. Despite the filename,
-rows represent class samples. `test_node_embeddings.npy` contains the final
-fused test vectors, not the four individual views.
+Embedding matrices are not saved, to keep run folders small. They can be
+recomputed exactly from `projects/<project>/checkpoints/ndg.pt`, which stores
+the model and its inputs (`model.encoder(**model_inputs, return_attention=True)`).
 
 Current observations are in the [experiment report](../../experiments/seed43_baseline_vs_cluster.md).
 Attention weights describe the model; they are not causal importance estimates.

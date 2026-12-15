@@ -109,16 +109,14 @@ not choosing the best test result.
 
 ## Diagnostics
 
-Each project saves these files in addition to the ordinary model outputs:
+Each project folder of a cluster run has two extra files:
 
 | File | Contents |
 | --- | --- |
-| `fusion_summary.json` | Initial training Silhouette/counts, selected training cluster counts, soft mass, entropy, parameter count and attention change from the same model's shared gate. |
-| `fusion_assignments.csv` | Class/source identities, split, dominant cluster, membership confidence/entropy and final four view weights. |
-| `fusion_profiles.csv` | Counts, mean soft route and expert/member view weights for each split and cluster. |
-| `fusion_routing.npz` | Aligned memberships, effective routes, expert view weights, final weights and masks. |
-| `ndg_selection_history.csv` | Losses, active cluster count, training routing entropy and source-file-weighted soft mass per epoch. |
-| `ndg_encoder.pt` | Selected centroid buffers, expert/model parameters and inputs for replay. |
+| `clusters.csv` | One row per class: split, dominant cluster, its membership (0–1) and the final weights of the NDG, metrics, AST and CFG views (they sum to 1). No labels. |
+| `cluster_summary.json` | Initial training Silhouette and cluster counts, routing mode, selected epoch, cluster sizes per split, mean view weights per cluster on training classes, how far the weights move from the shared gate, and the number of extra parameters. |
+
+The cluster centroids and expert parameters are stored in `checkpoints/ndg.pt`.
 
 The saved Silhouette is **initial**, training-only cosine Silhouette on
 zero-masked concatenated descriptors. It differs from the exact masked routing

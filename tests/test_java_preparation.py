@@ -105,9 +105,15 @@ def test_real_cfg_and_non_executable_interface_are_distinguished(tmp_path):
     unavailable = pd.read_csv(cfg / "unavailable_views.csv")
     assert unavailable.name.tolist() == ["p.I"]
     assert unavailable.reason.tolist() == ["no_executable_bytecode"]
-    graph = json.loads(Path(index.graph_json.iloc[0]).read_text())
-    assert {e["edge_type"] for e in graph["edges"]} >= {"CFG_BRANCH_TRUE", "CFG_BRANCH_FALSE", "CFG_RETURN"}
-    assert not json.loads((cfg / "parse_failures.json").read_text())
+    vocab = json.loads((cfg / "edge_type_vocab.json").read_text())
+    names = {i: name for name, i in vocab.items()}
+    edge_types = {names[int(t)] for t in np.load(index.edge_type_npy.iloc[0])}
+    assert edge_types >= {"CFG_BRANCH_TRUE", "CFG_BRANCH_FALSE", "CFG_RETURN"}
+    summary = json.loads((cfg / "cfg_summary.json").read_text())
+    assert summary["parse_failure_details"] == [] and summary["validation_issue_details"] == []
+    # Only tensors are written per class; there are no per-class JSON copies.
+    assert "graph_json" not in index and not (cfg / "graphs").exists()
+    assert not (output / "cfg-integration").exists()  # no per-project preprocessing folder
 
 
 def test_incomplete_or_stale_preparation_cannot_enter_training(tmp_path):

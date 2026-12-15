@@ -30,8 +30,9 @@ recorded (strict UTF-8, otherwise ISO-8859-1); bytes are never silently discarde
 `configs/java_projects.json` fixes language levels, including Java 5 source
 subtrees inside otherwise older projects.
 
-The combined CSV and summary are under `outputs/promise/`. Each project also
-gets its own mapping, summary, and excluded-sample CSV under `outputs/<dataset>/`.
+The combined CSV and summary are under `outputs/promise/`. The CSV keeps every
+row, including classes without a source file (empty `source_path`); the audit
+lists those in `quality/excluded_samples.csv`.
 Mappings record source SHA-256, declared/binary names, class kind, encoding and
 line range. Extraction checks these fingerprints before using the source.
 Missing-source records remain in accounting but do not enter training.

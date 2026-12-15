@@ -104,30 +104,41 @@ Without `--output-dir`, paths are `within_project/baseline/seed_<seed>` or
 
 ## Outputs and interpretation
 
-| Output | Meaning |
+Start with `summary.md`: one table of test scores per project and their mean.
+
+```text
+<run>/
+├── summary.md            readable table: test scores per project + mean
+├── summary.json          the same mean (and SD across projects) for scripts
+├── metrics.csv           one row per project: sizes, threshold, all metrics, selected epochs, seconds
+├── run_manifest.json     arguments, versions, stage seeds, data and code SHA-256, project eligibility
+└── projects/<project>/
+    ├── split.csv         every class with its split (train / validation / test)
+    ├── predictions.csv   validation and test classes: label, probability, prediction
+    ├── history.csv       per-epoch losses of the AST, CFG and NDG stages; `selected` marks the kept epoch
+    ├── checkpoints/      ast.pt, cfg.pt, ndg.pt (ndg.pt also holds the inputs, so it replays predictions)
+    ├── clusters.csv          cluster model only: each class's cluster, membership and four view weights
+    └── cluster_summary.json  cluster model only: cluster sizes per split, mean view weights per cluster
+```
+
+| File | Meaning |
 | --- | --- |
-| `run_manifest.json` | Arguments, runtime versions, stage seeds, source and input SHA-256 hashes. |
-| `project_eligibility.csv` | Class support, view availability and partition sizes for every selected project. |
-| `project_metrics.csv` | One row of neural and training-majority test metrics per project, epochs, threshold and timing. |
-| `within_project_summary.json` | Equal-project macro mean, sample SD, median and valid-project count for each metric. |
-| `all_test_node_predictions.csv` | All held-out predictions for inspection; not a pooled headline score. |
-| `projects/<project>/split.csv`, `split.json` | Exact grouped membership, class counts and protocol metadata. |
-| `ast_encoder.pt`, `cfg_encoder.pt`, `ndg_encoder.pt` | Selected model states; NDG checkpoint also stores scaled inputs, preprocessing, split and threshold. |
-| `*_selection_history.csv` | Training/validation loss history for checkpoint selection. |
-| `validation_predictions.csv`, `test_node_predictions.csv` | Probabilities and held-out decisions. |
-| `file_view_embeddings.npz` | Four projected class-view matrices, masks, names and attention weights. |
-| `test_node_embeddings.npy` | Final fused test embeddings. |
+| `summary.md` | Test F1, MCC, PR AUC, ROC AUC, precision, recall and Brier score per project; the bold row is the equal-weight mean over projects. |
+| `summary.json` | `mean_over_projects`, `std_over_projects` (sample SD across projects, not across seeds), skipped projects and timestamps. |
+| `metrics.csv` | All ten metrics per project, the decision threshold, test class counts, selected epochs and run time. |
+| `run_manifest.json` | Provenance: exact arguments, library versions, stage seeds, input and source hashes, and why any project was skipped. |
+| `split.csv` | Exact grouped membership; two models with the same seed must have identical files. |
+| `predictions.csv` | `prediction = probability >= threshold`. Only validation and test classes are listed; test labels were hidden during training. |
+| `history.csv` | One row per epoch and stage (`ast`, `cfg`, `ndg`); explains which checkpoint was chosen. |
+| `checkpoints/*.pt` | Selected model states, reused by `--reuse-upstream` and for replaying predictions. |
 
 Cluster runs additionally save [routing diagnostics](../features/cluster_fusion.md#diagnostics).
-
-**The current neural model scores are under `model_macro_project_metrics`.**
-`majority_class_macro_project_metrics` is a dummy predictor that always selects
-that project's training-majority label; it is not the gated neural baseline.
-To compare clustering to baseline, read their separate output directories.
+To compare clustering to baseline, read their separate output directories, or
+use `scripts/run_seeds.py summarize` for several seeds.
 
 F1, Precision and Recall use defective label 1. Macro here means averaging the
 per-project values, not averaging class-0 and class-1 F1. PR AUC is computed as
-average precision. The summary's SD is across projects, not across repeated seeds.
+average precision.
 
 See the [current result report](../../experiments/seed43_baseline_vs_cluster.md).
 Future comparisons must match inputs, projects, split files and training settings;

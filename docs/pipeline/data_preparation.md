@@ -104,12 +104,26 @@ vectors but different labels; these are reported, not silently removed.
 
 ## Outputs and readiness
 
-- `outputs/<dataset>/`: class mappings, cleaned metrics, exclusions and summaries.
-- `outputs/promise/`: combined CSV and preprocessing summary.
-- `outputs/promise/ast/`, `cfg/`, `ndg/`: graph indices, JSON, tensors,
-  vocabularies, extraction summaries and provenance.
-- `outputs/promise/quality/`: `data_quality.json`, `data_quality.md`,
-  `project_quality.csv` and `excluded_samples.csv`.
+```text
+outputs/promise/
+├── promise_preprocessed_log1p.csv   every class of every project: metrics, label, source mapping
+├── promise_preprocess_summary.json  per-project counts and source roots
+├── ast/   graph_index.csv, tensors/, node_type_vocab.json, syntax_schema.json, ast_summary.json
+├── cfg/   graph_index.csv, tensors/, *_vocab.json, feature_names.json,
+│          unavailable_views.csv (classes without executable code), cfg_summary.json
+├── ndg/   graph_index.csv, graphs/<project>.json, tensors/, edge_type_vocab.json,
+│          feature_names.json, ndg_summary.json
+└── quality/
+    ├── data_quality.md        readable audit: per-project counts and coverage
+    ├── data_quality.json      same, plus input hashes the trainer checks
+    └── excluded_samples.csv   classes whose source file could not be found
+```
+
+`graph_index.csv` has one row per graph and points to its tensors. Each
+`*_summary.json` reports counts plus `parse_failure_details` (and, for CFG/NDG,
+`validation_issue_details`); these lists must be empty. Compiler and Soot logs
+go to the build cache (`build/promise_cfg_soot/logs/`) because they are only needed
+to debug a failed build.
 
 Read the quality report and confirm `ready_for_training: true`. The evaluator
 checks audited artifact hashes and source fingerprints; stale inputs block
