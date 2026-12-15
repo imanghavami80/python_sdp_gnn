@@ -63,8 +63,8 @@ and CFG first, then NDG and fusion. No separate embedding training is required.
 
 ## Verified coverage
 
-Snapshot: 2026-11-01, the inputs used for the
-[completed seed-43 experiment](../../experiments/seed43_baseline_vs_cluster.md).
+Snapshot: regenerated 2026-12-15; tensors are byte-identical to the inputs used
+for all reported experiments ([final results](../../experiments/step10_final_results.md)).
 
 | Dataset | Mapped/raw classes | Defective/clean | AST | Real CFG | Masked CFG | Forward NDG edges |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -135,7 +135,7 @@ Before training, check project eligibility without fitting any neural model:
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --preflight-only --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/preflight_seed43
+  --output-dir outputs/promise/runs/preflight_seed43
 ```
 
 Use a fresh output directory. For the verified seed-43 inputs, all six projects

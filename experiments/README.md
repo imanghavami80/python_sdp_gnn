@@ -6,6 +6,7 @@ in [docs](../docs/README.md).
 
 | Experiment | Baseline macro F1 | Cluster macro F1 | Scope |
 | --- | ---: | ---: | --- |
+| **[Step 10: final seeds 3, 11, 53, 97, 1009](step10_final_results.md)** | **0.6458** | **0.6471** | Held-out seeds, run once; uniform-routing control 0.6456. Headline result. |
 | [Seed 43: baseline versus cluster fusion](seed43_baseline_vs_cluster.md) | 0.671629 | 0.696273 | Six projects, identical held-out samples, one seed. |
 | [Step 1: current code, 5 development seeds](devseeds_step1_current.md) | 0.6441 | 0.6401 | Six projects, seeds 17, 29, 71, 101, 2027. |
 | [Step 3: EMA selection, 0.5 threshold, min. 10 epochs](devseeds_step3_selection.md) | 0.6679 | 0.6722 | Same seeds; new default selection rules. |
@@ -14,8 +15,10 @@ in [docs](../docs/README.md).
 | [Step 7a: encoder options](devseeds_step7a_encoders.md) | 0.6679 | 0.6722 | Same seeds; pooling, AST LayerNorm and reverse CFG edges all rejected; options removed. |
 | [Step 8: NDG inputs (metrics in NDG, edge counts)](devseeds_step8_ndg_inputs.md) | 0.6679 | 0.6722 | Same seeds; both options rejected (removed); for-loop fix changes no tensor. |
 
-The full model comparison is promising but not yet a robust multi-seed result.
-Reports must record datasets, splits, seeds, selection rules, run paths and
+Decisions were made only on the development seeds (17, 29, 71, 101, 2027); the
+final seeds were run once at the end. On them, cluster fusion matches the
+baseline within seed-to-seed variation. The seed-43 row is the earlier single-seed
+result with the old training rules; it is kept for history. Reports must record datasets, splits, seeds, selection rules, run paths and
 limitations. Generated graphs/checkpoints are ignored by Git; retain their
 output folders separately.
 

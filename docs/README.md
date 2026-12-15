@@ -14,7 +14,8 @@ its current six-project collection. Measured results live in
    soft routing and fusion experts.
 4. [Training and evaluation](training/evaluate_ndg_within_project.md): leakage
    boundaries, model selection, commands and artifact formats.
-5. [Seed-43 baseline versus clustering](../experiments/seed43_baseline_vs_cluster.md).
+5. [Final results](../experiments/step10_final_results.md) and the
+   [experiment log](../experiments/README.md) of every tested change.
 
 ## Implementation details
 

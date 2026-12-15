@@ -14,7 +14,7 @@ PROMISE CSV + matching Java source release
   -> source-file-grouped train / validation / test split per project
   -> train AST and CFG encoders, then freeze them
   -> train NDG encoder, Metrics projection and four-view fusion
-  -> validation-selected checkpoint and threshold -> test -> macro project scores
+  -> validation-selected checkpoint (EMA, >= 10 epochs), threshold 0.5 -> test -> macro project scores
 ```
 
 NDG nodes start with a 19-value dependency signature derived from the graph.
@@ -31,19 +31,21 @@ Velocity 1.6**. The verified preparation contains 2,600 class samples, 2,600 AST
 are verified non-executable classes, not generated placeholder graphs.
 See [coverage and limitations](docs/pipeline/data_preparation.md).
 
-The completed seed-43 experiment evaluates the same 522 test classes in both
-methods, with all six projects included:
+Final results on five held-out seeds (3, 11, 53, 97, 1009), fixed in advance and
+run once after all design decisions were made on separate development seeds.
+Each value is the mean over seeds of the equal-weight mean over the six projects:
 
-| Macro project metric | Baseline | Cluster fusion |
-| --- | ---: | ---: |
-| F1 | 0.6716 | **0.6963** |
-| MCC | 0.4238 | **0.4662** |
-| PR AUC (average precision) | 0.7235 | **0.7315** |
+| Metric | Baseline (gated fusion) | Cluster fusion | Uniform-routing control |
+| --- | ---: | ---: | ---: |
+| F1 | 0.6458 | **0.6471** | 0.6456 |
+| MCC | 0.3804 | **0.3830** | 0.3811 |
+| PR AUC (average precision) | **0.6906** | 0.6889 | 0.6893 |
+| ROC AUC | **0.7777** | 0.7765 | 0.7763 |
 
-Cluster fusion improves F1 and MCC in five of six projects. This is a single-seed
-result, not evidence of a stable multi-seed gain or a separate causal effect of
-clustering versus adding fusion experts. Full results and diagnostics are in
-[experiments](experiments/seed43_baseline_vs_cluster.md).
+Cluster fusion performs on par with the baseline: the F1 and MCC gains are far
+smaller than the seed-to-seed spread (SD about 0.02–0.04). See the
+[final report](experiments/step10_final_results.md) and the
+[experiment log](experiments/README.md) for every tested change.
 
 ## Setup
 
@@ -73,21 +75,29 @@ quality audit. It creates graphs, not trained neural embeddings. Confirm
 
 ## Train and evaluate
 
-Baseline:
+One seed of the baseline and of cluster fusion:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --fusion gated --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/baseline_seed43
-```
+  --fusion gated --require-all-projects --device cpu --seed 3 \
+  --output-dir outputs/promise/runs/baseline_seed3
 
-Cluster fusion:
-
-```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --fusion cluster --fusion-clusters 3 --fusion-routing cluster \
-  --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/cluster_seed43
+  --require-all-projects --device cpu --seed 3 \
+  --output-dir outputs/promise/runs/cluster_seed3
+```
+
+Reproduce the final results (15 runs, about 1–2 hours on CPU) and their table:
+
+```bash
+.venv/bin/python scripts/run_seeds.py run --root outputs/promise/final \
+  --seeds final --models baseline cluster cluster_uniform
+.venv/bin/python scripts/run_seeds.py summarize --reference baseline \
+  --group baseline=outputs/promise/final/baseline \
+  --group cluster=outputs/promise/final/cluster \
+  --group cluster_uniform=outputs/promise/final/cluster_uniform \
+  --output experiments/final_seeds
 ```
 
 Each command trains the required AST, CFG, NDG and fusion components from the

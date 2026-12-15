@@ -66,7 +66,9 @@ only. See [cluster fusion](../features/cluster_fusion.md) for the router details
 | AST / CFG batch size | 32 / 32 |
 | Cluster count / temperature / momentum | 3 / 0.2 / 0.8 |
 
-The CLI defaults to seed 43. Invalid optimizer/stopping settings are rejected
+The CLI defaults to seed 43; the reported results use the development seeds
+17, 29, 71, 101, 2027 for decisions and the final seeds 3, 11, 53, 97, 1009 for
+the headline numbers (see `scripts/run_seeds.py`). Invalid optimizer/stopping settings are rejected
 before data loading. All stages stop explicitly on non-finite losses or gradient
 norms, before applying an invalid optimizer update.
 
@@ -80,18 +82,17 @@ Run [preparation](../pipeline/data_preparation.md) first. Then:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
-  --fusion gated --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/baseline_seed43
+  --fusion gated --require-all-projects --device cpu --seed 3 \
+  --output-dir outputs/promise/runs/baseline_seed3
 
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --fusion cluster --fusion-clusters 3 --fusion-routing cluster \
-  --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/cluster_seed43
+  --require-all-projects --device cpu --seed 3 \
+  --output-dir outputs/promise/runs/cluster_seed3
 ```
 
 Both commands train all required neural components from the prepared graphs.
-Output directories must be empty. Change the directory for a new run; the above
-paths already hold the reported results. `--project ant-1.7` restricts selection;
+Output directories must be empty; use a new directory for each run. `--project ant-1.7` restricts selection;
 repeat `--project` to select several. `--preflight-only` checks preparation,
 splits and fingerprints without fitting encoders or clusters. CLI details:
 
@@ -140,44 +141,25 @@ F1, Precision and Recall use defective label 1. Macro here means averaging the
 per-project values, not averaging class-0 and class-1 F1. PR AUC is computed as
 average precision.
 
-See the [current result report](../../experiments/seed43_baseline_vs_cluster.md).
+See the [final result report](../../experiments/step10_final_results.md).
 Future comparisons must match inputs, projects, split files and training settings;
 inspect hashes rather than assuming identical data from an identical seed.
 
-## Replay the reported checkpoints after API cleanup
+## Replay a saved model
 
-The recorded seed-43 checkpoints predate the current input/configuration schema.
-Their baseline/cluster model parameter tensors are unchanged. For these two runs,
-select the current configuration fields and named forward inputs when loading:
+`checkpoints/ndg.pt` holds the selected model and its exact inputs, so test
+probabilities can be recomputed without retraining (trusted local files only):
 
 ```python
-from dataclasses import fields
-import inspect
 import torch
 from thesis_project.models import NDGEncoderConfig
 from thesis_project.training.ndg import make_model
 
-checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-config_keys = {field.name for field in fields(NDGEncoderConfig)}
-config = NDGEncoderConfig(**{
-    key: value for key, value in checkpoint["encoder_config"].items()
-    if key in config_keys
-})
-model = make_model(config, torch.device("cpu"))
-model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+model = make_model(NDGEncoderConfig(**checkpoint["encoder_config"]), torch.device("cpu"))
+model.load_state_dict(checkpoint["model_state_dict"])
 model.eval()
-input_keys = set(inspect.signature(model.encoder.forward).parameters)
-inputs = {
-    key: value for key, value in checkpoint["model_inputs"].items()
-    if key in input_keys
-}
 with torch.no_grad():
-    probabilities = torch.sigmoid(model(**inputs))
+    probabilities = torch.sigmoid(model(**checkpoint["model_inputs"]))
 test_probabilities = probabilities[checkpoint["split"]["test"]]
 ```
-
-Use this only with trusted local checkpoints. All twelve reported project
-checkpoints were replayed after cleanup, matching saved test probabilities within
-3e-8. New checkpoints use the current schema directly. Filtering fields is a
-specific adaptation for these recorded runs, not a general migration guarantee
-for arbitrary model versions.

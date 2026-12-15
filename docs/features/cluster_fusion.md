@@ -96,14 +96,15 @@ After [preparation](../pipeline/data_preparation.md):
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --fusion cluster --fusion-clusters 3 --fusion-routing cluster \
-  --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/cluster_seed43
+  --require-all-projects --device cpu --seed 3 \
+  --output-dir outputs/promise/runs/cluster_seed3
 ```
 
 Defaults: `--fusion-temperature 0.2`, `--fusion-momentum 0.8`. Use a fresh output
 directory. `--fusion gated` selects the baseline. An optional diagnostic control,
 `--fusion cluster --fusion-routing uniform`, averages the same experts with
-`1/K` routes; it is implemented but was not part of the reported comparison.
+`1/K` routes; it is reported alongside the final results to separate the effect
+of cluster routing from that of the extra expert parameters.
 Changing K or temperature requires a declared validation-based selection plan,
 not choosing the best test result.
 
@@ -123,13 +124,11 @@ zero-masked concatenated descriptors. It differs from the exact masked routing
 distance and does not measure final defect-prediction quality. Cluster IDs are
 local to a project/run; cluster 0 is not a universal software category.
 
-In the [seed-43 experiment](../../experiments/seed43_baseline_vs_cluster.md),
-all three clusters remained active in every project, and cluster fusion improved
-macro F1 from 0.6716 to 0.6963. This supports further evaluation of the complete
-fusion method. It does not establish robustness or isolate clustering's benefit
-from the additional expert parameters. Attention patterns are descriptive,
-not causal explanations or proof of research novelty.
-
-A [fixed-seed follow-up audit](../reports/clustering_seed43_fa.md) now includes
-the uniform-routing control and separates its contribution from the full
-model-versus-baseline gain. It also records the training settings review.
+On the five held-out final seeds ([report](../../experiments/step10_final_results.md))
+cluster fusion reaches macro F1 0.6471 against 0.6458 for the gated baseline and
+0.6456 for uniform routing; MCC is 0.3830, 0.3804 and 0.3811. The differences are
+much smaller than the seed-to-seed spread, so cluster fusion performs on par with
+the baseline rather than clearly better. The earlier single-seed result
+(seed 43: F1 0.6716 vs 0.6963, [report](../../experiments/seed43_baseline_vs_cluster.md))
+did not hold across seeds. Attention patterns are descriptive, not causal
+explanations.

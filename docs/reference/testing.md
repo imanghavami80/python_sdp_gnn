@@ -41,7 +41,7 @@ For real-data readiness without training:
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
   --preflight-only --require-all-projects --device cpu --seed 43 \
-  --output-dir outputs/promise/within_project/verification_seed43
+  --output-dir outputs/promise/runs/verification_seed43
 ```
 
 Use a fresh directory. The quality audit must pass first; preflight checks hashes,
