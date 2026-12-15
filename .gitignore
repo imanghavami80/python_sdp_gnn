@@ -7,6 +7,9 @@ outputs_old_1/
 outputs_old_2/
 outputs/
 
+# Past experiment records, reviews and notes (kept locally, not part of the docs)
+archive/
+
 # macOS
 .DS_Store
 

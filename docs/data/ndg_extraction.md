@@ -21,6 +21,12 @@ call graph and does not infer reflection or every possible virtual target.
 Member classes map to their closest labeled enclosing declaration. Classes
 without labels do not become guessed endpoints.
 
+A variable declared in a `for` or for-each loop is only visible inside that
+loop; a later field with the same name is therefore resolved to the field's
+type, not to the loop variable (`isolateLoopVariables` in
+`JavaSourceAnalyzer.java`). Each edge also records how often the dependency
+occurs (`edge_count`); the model currently uses only whether an edge exists.
+
 No name-only guesses are added when symbol resolution fails. Diagnostics
 record the expression, line, relation and error. Resolution rates include
 external references as well as internal ones: unresolved references do not all
@@ -37,11 +43,10 @@ relation/feature vocabularies, and a summary. The graph index records
 `resolution=javaparser_symbol_solver`. Any source fingerprint mismatch or
 missing mapped class stops extraction.
 
-The current collection has six NDGs with 2,600 labeled class nodes and 18,971
-forward typed edges. There are 177 unresolved source references across the six
-projects, recorded for inspection; they include external references. No edge is
-guessed for an unresolved declaration. The model adds separately typed inverse
-edges for message passing. These are prepared graph inputs; training is performed
-by the evaluator. See the [preparation report](data_preparation.md).
+No edge is guessed for an unresolved declaration; unresolved references are
+recorded in the project's graph JSON for inspection. The model later adds
+separately typed inverse edges for message passing (see
+[NDG encoder](../model/ndg_encoder.md)). Coverage is in
+[data preparation](preparation.md).
 
 [JavaParser Symbol Solver](https://github.com/javaparser/javaparser/tree/master/javaparser-symbol-solver-core)

@@ -31,14 +31,16 @@ stops before training if a selected project is ineligible.
    projections, fusion and binary head using training nodes' labels. Weighted
    binary cross entropy uses the training clean/defective ratio as positive weight.
    AdamW and gradient clipping at norm 5 are used for this stage.
-5. **Selection:** keep an exponential moving average (EMA, decay 0.9) of the NDG/fusion
-   weights and select the averaged state with the lowest validation loss, from epoch 10
-   onward, with patience and minimum improvement. Cluster models save the matching
-   centroid state. There is no retraining on train+validation after selection.
-   `--selection loss --min-epochs 1` restores the original rule.
+5. **Selection:** keep an exponential moving average (EMA, decay 0.9 per step) of
+   the NDG/fusion weights and select the averaged state with the lowest validation
+   loss, from epoch 10 onward, with patience and minimum improvement. The average
+   smooths the noisy validation curve of these small projects, and the minimum
+   stops a model from being chosen after only a few updates. Cluster models save
+   the centroids of the selected step. There is no retraining on train+validation.
+   Alternatives: `--selection loss` (raw validation loss) or `smoothed`, and
+   `--min-epochs N`.
 6. **Threshold:** a fixed 0.5, which matches the class-balanced loss.
-   `--threshold val_f1` restores the original rule (maximize validation F1).
-   See [step 3](../../experiments/devseeds_step3_selection.md) for why the defaults changed.
+   `--threshold val_f1` instead picks the threshold that maximizes validation F1.
 7. **Test:** evaluate the selected checkpoint/threshold on held-out class labels.
    Test labels are hidden from training/model-selection code, including upstream
    encoder loaders. No test-driven checkpoint or threshold selection occurs.
@@ -48,7 +50,7 @@ unlabeled features and edges are visible, including held-out ones. Training-node
 NDG embeddings can therefore depend on held-out features through message passing.
 This estimates prediction for known classes with withheld labels, not prediction
 for an unseen future release. Direct centroid fitting/updates use training rows
-only. See [cluster fusion](../features/cluster_fusion.md) for the router details.
+only. See [cluster fusion](../model/cluster_fusion.md) for the router details.
 
 ## Default configuration
 
@@ -66,19 +68,17 @@ only. See [cluster fusion](../features/cluster_fusion.md) for the router details
 | AST / CFG batch size | 32 / 32 |
 | Cluster count / temperature / momentum | 3 / 0.2 / 0.8 |
 
-The CLI defaults to seed 43; the reported results use the development seeds
-17, 29, 71, 101, 2027 for decisions and the final seeds 3, 11, 53, 97, 1009 for
-the headline numbers (see `scripts/run_seeds.py`). Invalid optimizer/stopping settings are rejected
+The CLI defaults to seed 43. Invalid optimizer/stopping settings are rejected
 before data loading. All stages stop explicitly on non-finite losses or gradient
 norms, before applying an invalid optimizer update.
 
 `--seed 43` uses split/AST seed 43, CFG seed 1043 and NDG seed 2043.
-Deterministic PyTorch algorithms are enabled by default. The recorded experiments
-used CPU. Hardware/library versions are recorded per run.
+Deterministic PyTorch algorithms are enabled by default. Hardware and library
+versions are recorded in each run's manifest.
 
 ## Commands
 
-Run [preparation](../pipeline/data_preparation.md) first. Then:
+Run [preparation](../data/preparation.md) first. Then:
 
 ```bash
 .venv/bin/python scripts/evaluate_ndg_within_project.py \
@@ -133,17 +133,44 @@ Start with `summary.md`: one table of test scores per project and their mean.
 | `history.csv` | One row per epoch and stage (`ast`, `cfg`, `ndg`); explains which checkpoint was chosen. |
 | `checkpoints/*.pt` | Selected model states, reused by `--reuse-upstream` and for replaying predictions. |
 
-Cluster runs additionally save [routing diagnostics](../features/cluster_fusion.md#diagnostics).
-To compare clustering to baseline, read their separate output directories, or
-use `scripts/run_seeds.py summarize` for several seeds.
+Cluster runs additionally save [routing diagnostics](../model/cluster_fusion.md#diagnostics).
+To compare clustering to baseline, compare their separate output directories, or
+use the multi-seed runner below.
 
 F1, Precision and Recall use defective label 1. Macro here means averaging the
 per-project values, not averaging class-0 and class-1 F1. PR AUC is computed as
 average precision.
 
-See the [final result report](../../experiments/step10_final_results.md).
-Future comparisons must match inputs, projects, split files and training settings;
+Comparisons must match inputs, projects, split files and training settings;
 inspect hashes rather than assuming identical data from an identical seed.
+
+## Several seeds
+
+One seed is one random split, and scores vary noticeably between splits. Report
+the mean over several seeds. `scripts/run_seeds.py` trains matched runs (same
+split per seed for every model) and summarizes them. Two fixed seed sets are
+built in: `dev` (17, 29, 71, 101, 2027) for deciding on changes, and `final`
+(3, 11, 53, 97, 1009), run once at the end for the reported numbers, so the
+reported numbers are not tuned to the seeds they are measured on.
+
+```bash
+.venv/bin/python scripts/run_seeds.py run --root outputs/promise/multiseed/<name> \
+  --seeds dev --models baseline cluster cluster_uniform [-- <extra evaluator arguments>]
+.venv/bin/python scripts/run_seeds.py summarize \
+  --group baseline=outputs/promise/multiseed/<name>/baseline \
+  --group cluster=outputs/promise/multiseed/<name>/cluster \
+  --reference baseline --output outputs/promise/multiseed/<name>/summary
+```
+
+This writes `summary.md` (mean and SD over seeds, paired differences against the
+reference, per-seed and per-project F1) and `summary.json`. Finished runs are
+skipped, so an interrupted batch can be resumed. The summary
+checks that both groups used identical split files for every seed.
+
+`--reuse-upstream-root <experiment>` loads each seed's selected AST/CFG encoders
+from `<experiment>/baseline/seed_<seed>` instead of retraining them. Use it only
+when a change does not touch the AST/CFG stages. Results are then identical to
+retraining, and a run takes about 10 seconds per model instead of 3.5 minutes.
 
 ## Replay a saved model
 
