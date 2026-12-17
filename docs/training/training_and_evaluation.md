@@ -172,6 +172,25 @@ from `<experiment>/baseline/seed_<seed>` instead of retraining them. Use it only
 when a change does not touch the AST/CFG stages. Results are then identical to
 retraining, and a run takes about 10 seconds per model instead of 3.5 minutes.
 
+## Classic baselines on the same splits
+
+`scripts/classic_baselines.py` trains a Random Forest and a Logistic Regression
+on the 20 metrics of each project's training classes, using the `split.csv`
+files of finished runs, and scores the test classes with threshold 0.5. It
+writes the same run layout, so the classic models can be added to a multi-seed
+summary:
+
+```bash
+.venv/bin/python scripts/classic_baselines.py \
+  --splits-root outputs/promise/multiseed/<name>/baseline \
+  --output-root outputs/promise/multiseed/<name>/classic
+.venv/bin/python scripts/run_seeds.py summarize --reference baseline \
+  --group baseline=outputs/promise/multiseed/<name>/baseline \
+  --group rf=outputs/promise/multiseed/<name>/classic/rf \
+  --group lr=outputs/promise/multiseed/<name>/classic/lr \
+  --output outputs/promise/multiseed/<name>/summary_with_classic
+```
+
 ## Replay a saved model
 
 `checkpoints/ndg.pt` holds the selected model and its exact inputs, so test
