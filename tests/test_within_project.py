@@ -266,6 +266,14 @@ def test_min_epochs_and_fixed_threshold():
     assert epoch == 5 and threshold == 0.5
 
 
+def test_final_selection_trains_every_epoch_and_keeps_the_last_average():
+    script = [0., 3.] + [-2.] * 8  # validation would favour epoch 2 and early stopping
+    args = dict(selection='final', threshold='fixed')
+    epoch, threshold, history = scripted_run(script, **args)
+    assert epoch == len(script) and len(history) == len(script) and threshold == 0.5
+    assert 'selection_score' not in history[0]
+
+
 def test_ema_average_and_live_weights_are_restored():
     from thesis_project.training.within_project import evaluate_ema, update_ema
     model = torch.nn.Linear(1, 1, bias=False)

@@ -74,9 +74,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--require-all-projects", action="store_true", help="Fail before training if any selected project is ineligible.")
     parser.add_argument("--deterministic", action=argparse.BooleanOptionalAction, default=True,
                         help="Require deterministic PyTorch algorithms; unsupported operations fail explicitly.")
-    parser.add_argument("--selection", choices=["loss", "smoothed", "ema"], default="ema",
+    parser.add_argument("--selection", choices=["loss", "smoothed", "ema", "final"], default="ema",
                         help="NDG/fusion checkpoint rule: lowest validation loss, lowest 3-epoch trailing mean, "
-                             "or an exponential moving average of the weights.")
+                             "an exponential moving average of the weights, or (final) the moving average after "
+                             "--ndg-epochs epochs with no early stopping.")
     parser.add_argument("--min-epochs", type=int, default=10,
                         help="First NDG/fusion epoch that may be selected; patience counts eligible epochs only.")
     parser.add_argument("--threshold", choices=["val_f1", "fixed"], default="fixed",

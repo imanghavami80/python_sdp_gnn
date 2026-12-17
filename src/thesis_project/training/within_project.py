@@ -99,6 +99,9 @@ def train_masked(model, graph, train_indices, validation_indices, args):
         ``SELECTION_WINDOW`` epochs is lowest;
       - ``ema``: an exponential moving average of the weights is evaluated and
         selected by its validation loss.
+      - ``final``: no early stopping; train ``args.epochs`` epochs and keep the
+        exponential moving average of the weights after the last epoch.
+        Validation loss is still recorded but chooses nothing.
     No checkpoint before ``args.min_epochs`` is eligible, and patience counts
     only eligible epochs. ``args.threshold`` is ``val_f1`` (maximize validation
     F1) or ``fixed`` (0.5, matching the class-balanced loss).
@@ -106,7 +109,7 @@ def train_masked(model, graph, train_indices, validation_indices, args):
     selection = getattr(args, 'selection', 'loss')
     min_epochs = getattr(args, 'min_epochs', 1)
     threshold_rule = getattr(args, 'threshold', 'val_f1')
-    if selection not in {'loss', 'smoothed', 'ema'} or threshold_rule not in {'val_f1', 'fixed'}:
+    if selection not in {'loss', 'smoothed', 'ema', 'final'} or threshold_rule not in {'val_f1', 'fixed'}:
         raise ValueError('Unknown checkpoint selection or threshold rule')
     if not 1 <= min_epochs <= args.epochs:
         raise ValueError('min_epochs must be between 1 and the number of epochs')
@@ -156,6 +159,11 @@ def train_masked(model, graph, train_indices, validation_indices, args):
                            active_hard_clusters=int(q.argmax(1).unique().numel()))
                 row.update({f'cluster_{i}_soft_mass': float(value) for i, value in enumerate(mass)})
         candidate = None
+        if selection == 'final':
+            ema = update_ema(ema, model)
+            history.append(row)
+            print(f'ndg_epoch={epoch:03d} train_loss={float(loss.detach()):.4f} val_loss={val_loss:.4f}', flush=True)
+            continue
         if selection == 'loss':
             score = val_loss
         elif selection == 'smoothed':
@@ -176,6 +184,9 @@ def train_masked(model, graph, train_indices, validation_indices, args):
             stale += 1
         if stale >= args.patience:
             break
+    if selection == 'final':
+        _, best_state = evaluate_ema(model, ema, inputs, criterion, val, graph.y)
+        best_epoch = args.epochs
     if best_state is None:
         raise ValueError('No model selected')
     model.load_state_dict(best_state)
