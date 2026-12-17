@@ -72,6 +72,22 @@ RF/LR.
 
 ### P1. Train long enough: stopping rule
 
+> **Status: runs done (2026-12-17); default not changed yet, waiting for the
+> user's decision.** Runs in `outputs/promise/v2/p1/` (P0 encoders reused; the
+> default settings reproduced P0 seed 17 exactly).
+>
+> | Dev seeds, mean F1 / MCC | Baseline | Cluster | Rule |
+> | --- | ---: | ---: | --- |
+> | P0 (min 10 epochs) | 0.6679 / 0.4251 | 0.6722 / 0.4314 | reference |
+> | min 20 | 0.6722 / 0.4440 | 0.6611 / 0.4258 | fail (cluster F1) |
+> | min 30 | 0.6659 / 0.4357 | 0.6593 / 0.4251 | fail (both F1) |
+> | **min 50** | **0.6783 / 0.4525** | **0.6735 / 0.4459** | **pass** |
+> | final 50 | 0.6794 / 0.4564 | 0.6718 / 0.4445 | fail (cluster F1 −0.0004) |
+>
+> Min 50 is the only rule that passes. Trade-offs: Brier score worsens
+> (0.195 → 0.219), baseline PR AUC −0.004, and the cluster model now trails
+> the baseline (−0.0048 F1, ahead on 3 of 5 seeds).
+
 **Problem:** two thirds of the selected NDG/fusion checkpoints are the first
 allowed epoch (10). The validation loss on 50–150 classes is too noisy to stop
 on, and the fusion and cluster experts barely train.
