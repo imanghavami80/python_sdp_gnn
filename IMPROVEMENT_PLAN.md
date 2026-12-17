@@ -41,6 +41,19 @@ Starting point (final seeds, mean over 5 seeds × 6 projects):
 
 ### P0. Reference runs and classic baselines (must run first)
 
+> **Status: done (2026-12-17).** Runs in `outputs/promise/v2/reference/`
+> (their AST/CFG encoders are reused by later steps).
+>
+> | Dev seeds, mean | F1 | MCC | PR AUC | ROC AUC |
+> | --- | ---: | ---: | ---: | ---: |
+> | Baseline | 0.6679 | 0.4251 | 0.7232 | 0.7913 |
+> | Cluster | 0.6722 | 0.4314 | 0.7224 | 0.7907 |
+> | Uniform control | 0.6713 | 0.4298 | 0.7228 | 0.7909 |
+> | Random Forest | 0.6560 | 0.4297 | 0.7308 | 0.7901 |
+> | Logistic Regression | 0.6317 | 0.3651 | 0.7012 | 0.7688 |
+>
+> These are the numbers every later step is compared against.
+
 **What:**
 1. Run the current defaults on the development seeds for the baseline, the
    cluster model and the uniform control, with full retraining.
