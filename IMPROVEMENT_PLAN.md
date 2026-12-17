@@ -1,0 +1,199 @@
+# Improvement plan v2: stronger model, clustering that beats the baseline
+
+Working plan for branch `improve-v2`. All work stays on this branch; nothing is
+merged into `dev` until you decide. The research behind it is in
+`archive/reports/improvement_research_2026-12-17.md`.
+
+## Goals
+
+1. **Beat the classic baseline.** On the same splits, a Random Forest on the 20
+   metrics currently matches our F1 and beats our MCC and AUC (see the table
+   below). The model must clearly beat it.
+2. **Make cluster fusion better than the baseline**, with the uniform-routing
+   control showing that the clusters themselves cause the gain.
+3. **Make the results comparable** with published SDP work.
+
+Starting point (final seeds, mean over 5 seeds × 6 projects):
+
+| Model | F1 | MCC | ROC AUC | PR AUC |
+| --- | ---: | ---: | ---: | ---: |
+| Random Forest, metrics only | 0.646 | 0.428 | 0.802 | 0.722 |
+| Baseline (gated fusion) | 0.646 | 0.380 | 0.778 | 0.691 |
+| Cluster fusion | 0.647 | 0.383 | 0.777 | 0.689 |
+
+## Rules (unchanged)
+
+- Every change goes behind a command-line option, off by default, so current
+  results stay reproducible.
+- Decisions use only the **development seeds** (17, 29, 71, 101, 2027). The
+  **final seeds** (3, 11, 53, 97, 1009) are run once, at the end.
+- **Keep rule:**
+  - *Shared changes* (they affect both models): keep only if mean F1 does not
+    drop and MCC drops by at most 0.005, for both the baseline and the cluster
+    model.
+  - *Cluster-only changes:* keep only if the cluster model beats both the
+    current cluster model and the baseline on F1 and MCC, and also beats the
+    uniform-routing control.
+- Test labels are never used for any decision.
+- One commit per step on `improve-v2`, with a short result record.
+
+## Steps, highest priority first
+
+### P0. Reference runs and classic baselines (must run first)
+
+**What:**
+1. Run the current defaults on the development seeds for the baseline, the
+   cluster model and the uniform control, with full retraining.
+2. Add `scripts/classic_baselines.py`, which trains a Random Forest and a
+   Logistic Regression on the 20 metrics using the saved `split.csv` of each
+   run, and writes the same metrics table.
+
+**Why:**
+- The earlier development-seed runs were deleted during the cleanup.
+- Every later step is compared against these runs.
+- Their saved AST/CFG encoders make later steps fast (`--reuse-upstream-root`).
+- RF/LR must be reported next to the model in every table.
+
+**Cost:** about 1–1.5 hours of background computing, plus a few minutes for
+RF/LR.
+
+### P1. Train long enough: stopping rule
+
+**Problem:** two thirds of the selected NDG/fusion checkpoints are the first
+allowed epoch (10). The validation loss on 50–150 classes is too noisy to stop
+on, and the fusion and cluster experts barely train.
+
+**Change:** test a fixed, pre-declared set of rules on the development seeds:
+- minimum epochs 20, 30 or 50 (EMA selection as today);
+- `--selection final`: train a fixed number of epochs (50) and keep the EMA
+  weights at the end (no early stopping).
+
+**Pick:** the rule with the best mean development-seed F1 that also passes the
+shared keep rule.
+**Cost:** small; it reuses the P0 encoders, so the whole step takes minutes.
+
+### P2. Use the metrics as well as a Random Forest does: RF hybrid
+
+**Problem:** RF on the metrics has MCC 0.428 and ROC AUC 0.802, higher than our
+model.
+
+**Change (two variants, tested separately):**
+- `--rf-feature`: a Random Forest is trained on the training classes' metrics;
+  its out-of-fold probability (5-fold cross-validation inside the training set,
+  so no training label predicts itself) becomes one extra input to the metrics
+  view. Validation and test classes get the probability of the RF trained on
+  all training classes.
+- `--rf-blend`: the final probability is `(1 − α)·p_model + α·p_RF`, with α
+  chosen from {0, 0.25, 0.5, 0.75} on the validation classes.
+
+**Cost:** small; reuses the P0 encoders.
+
+### P3. Two-stage cluster fusion, starting from the trained baseline
+
+**Problem:** in joint training the experts start random or at zero and barely
+move before the checkpoint is chosen, so clustering adds nothing measurable.
+
+**Change** (`--cluster-stage finetune`):
+1. Train the baseline as usual and keep its selected checkpoint.
+2. Fit K = 3 clusters on the trained baseline's view vectors of the training
+   classes.
+3. Copy the trained attention gate into all three experts (with tiny noise).
+   Add one FiLM layer per expert (scale and shift of the fused vector, starting
+   at identity), so each cluster can also change the decision, not only the
+   view weights.
+4. Fine-tune only the router, the experts, the FiLM layers and the last fusion
+   layer for a fixed number of epochs with their own learning rate; centroids
+   keep updating from training classes.
+5. Validation loss chooses between the baseline checkpoint and the fine-tuned
+   cluster checkpoint.
+
+**Control:** the same fine-tuning with uniform routing.
+**Cost:** small to medium; the fine-tuning stage is short, and it reuses P0
+encoders.
+
+### P4. Train on all six projects together, cluster across projects
+
+**Problem:** each expert learns from only about 50–150 classes of one project.
+
+**Change** (`--pooled-training`):
+- **One model** is trained on the training classes of all six projects
+  (≈1,560 classes), with a learned project embedding and per-project scaling.
+- **Graphs:** each project keeps its own NDG; the six graphs are batched
+  together as separate components.
+- **Clusters** are fitted across projects, so similar classes from different
+  projects share an expert.
+- **Split and test labels are unchanged:** each project keeps exactly the same
+  split, validation is per project, and every project's test classes are
+  scored as today with their labels hidden.
+
+**Protocol name for the thesis:** mixed-project training, within-project testing.
+**Cost:** medium; it needs a pooled training loop in the evaluator. Full
+retraining per round, about 1–2 hours.
+
+### P5. Cluster-aware mixup for the defective class
+
+**Change** (`--cluster-mixup`): in each NDG/fusion training step, add
+synthetic training points by mixing the fused vectors (and labels) of two
+training classes **from the same cluster**, sampling defective classes more
+often. The mixing weight comes from a Beta(0.4, 0.4) distribution. Clustering
+decides which classes are similar enough to mix.
+
+**Cost:** small. It is applied to the best setup after P3/P4.
+
+### P6. Hyperparameter search on the development seeds
+
+**Change:** a small random search (about 30 trials) over learning rate,
+weight decay, dropout, hidden width and the P1 epoch setting, judged by mean
+**validation** loss over the development seeds. Test results are not looked at
+during the search.
+
+**Cost:** medium (computing time), mostly in the background with reused
+encoders.
+
+### P7. Cross-version protocol, for direct comparison with published work
+
+**Change:** train on the previous release and test on our versions:
+
+| Project | Train version | Test version |
+| --- | --- | --- |
+| Ant | 1.6 | 1.7 |
+| Camel | 1.0 | 1.2 |
+| Lucene | 2.2 | 2.4 |
+| POI | 2.5 | 3.0 |
+| Synapse | 1.1 | 1.2 |
+| Velocity | 1.5 | 1.6 |
+
+This is the setting of DBN semantic features, DP-CNN and DTL-DP, so the numbers
+can go in the same table.
+
+**Needs:** the older CSVs, source releases and bytecode, and running the
+preparation pipeline for six more versions.
+**Cost:** high. Do it after the model is settled.
+
+### P8. Statistical tests for the thesis
+
+Wilcoxon signed-rank tests over the seed × project pairs, with Cliff's delta
+effect sizes, comparing cluster fusion, the baseline, the uniform control,
+Random Forest and Logistic Regression. Added to the summary script.
+**Cost:** small.
+
+### Optional, only if needed
+
+- **A semantic view:** frozen UniXcoder or CodeT5+ embeddings of each class,
+  with long classes split into chunks and averaged. It runs on the Mac's GPU
+  (MPS).
+- **Balance and diversity loss:** keeps the experts' cluster usage balanced
+  and their view weights different. Worth adding only if P3/P4 show expert
+  collapse.
+
+## Not repeated (already tried and rejected)
+
+- **Cluster information as features:** cluster IDs or memberships as inputs
+  (metrics clusters, HDBSCAN), and the cluster defect-rate feature.
+- **Leiden communities:** as features, as a community GNN, and for edge routing.
+- **Cluster losses and reweighting:** prototype/cluster auxiliary loss,
+  cluster-balanced loss reweighting, cluster-guided gate adjustment.
+- **Expert variants trained jointly:** zero-initialized experts, and
+  per-cluster heads trained jointly from zero.
+- **Other model changes:** NDG-stage ensembles, size-aware pooling, AST
+  LayerNorm, reverse CFG edges, metrics as NDG input, edge-count weights.
