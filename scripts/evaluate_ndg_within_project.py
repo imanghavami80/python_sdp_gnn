@@ -92,6 +92,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--rf-blend", action=argparse.BooleanOptionalAction, default=True,
                         help="Blend the final probability with a Random Forest's: (1-a)*model + a*RF, with a "
                              "chosen on validation from 0, 0.25, 0.5, 0.75 (default on; --no-rf-blend turns it off).")
+    parser.add_argument("--views", default="ndg,metrics,ast,cfg",
+                        help="Comma-separated views the fusion may use (ablation, gated baseline only); "
+                             "left-out views are masked like a missing CFG.")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -125,6 +128,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
+    views = tuple(v.strip() for v in args.views.split(",") if v.strip())
+    if not views or len(set(views)) != len(views) or set(views) - {"ndg", "metrics", "ast", "cfg"}:
+        parser.error("--views must be a comma-separated subset of ndg,metrics,ast,cfg")
+    if args.fusion != "gated" and len(views) != 4:
+        parser.error("--views ablation requires --fusion gated")
+    args.views = tuple(v for v in ("ndg", "metrics", "ast", "cfg") if v in views)
     if args.rf_blend and args.threshold != 'fixed':
         parser.error("--rf-blend uses the fixed 0.5 threshold; add --no-rf-blend for --threshold val_f1")
     return args
@@ -390,7 +399,8 @@ def main():
                               dropout=args.dropout, attention_dropout=args.attention_dropout,
                               fusion_method=args.fusion, fusion_clusters=args.fusion_clusters,
                               fusion_temperature=args.fusion_temperature,
-                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing)
+                              fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing,
+                              views=args.views)
     eligibility, splits = preflight(projects, selected, ast, cfg, args)
     print(eligibility[['project', 'clean_nodes', 'defective_nodes', 'status', 'reason']].to_string(index=False), flush=True)
     paths = [args.ast_index, args.ast_node_vocab, args.cfg_index, args.cfg_node_vocab,

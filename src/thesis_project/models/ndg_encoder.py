@@ -11,6 +11,9 @@ from torch_geometric.nn import GATv2Conv
 from .cluster_fusion import ClusterFusionRouter
 
 
+VIEW_NAMES = ("ndg", "metrics", "ast", "cfg")  # order of the fusion views
+
+
 @dataclass(frozen=True)
 class NDGEncoderConfig:
     """Configuration for :class:`NDGMultiViewRelationalGATEncoder`."""
@@ -32,6 +35,8 @@ class NDGEncoderConfig:
     fusion_temperature: float = 0.2
     fusion_momentum: float = 0.8
     fusion_routing: str = "cluster"
+    # Views the fusion may use (ablation); masked views get weight zero.
+    views: tuple[str, ...] = ("ndg", "metrics", "ast", "cfg")
 
     def __post_init__(self) -> None:
         for name in ("metrics_dim", "ast_dim", "cfg_dim", "num_edge_types", "hidden_dim", "output_dim"):
@@ -55,6 +60,11 @@ class NDGEncoderConfig:
             raise ValueError("Fusion cluster count and temperature must be positive and finite")
         if not 0 <= self.fusion_momentum < 1:
             raise ValueError("Fusion centroid momentum must be in [0, 1)")
+        object.__setattr__(self, "views", tuple(self.views))
+        if not self.views or len(set(self.views)) != len(self.views) or set(self.views) - set(VIEW_NAMES):
+            raise ValueError(f"views must be a non-empty subset of {VIEW_NAMES}")
+        if self.fusion_method == "cluster" and set(self.views) != set(VIEW_NAMES):
+            raise ValueError("View ablation is supported for the gated baseline only")
 
 
 
@@ -121,10 +131,8 @@ class GatedMultiViewFusion(nn.Module):
             raise ValueError(
                 f"view_mask must have shape {(ndg_x.size(0), self.num_views)}, received {tuple(view_mask.shape)}"
             )
-        if not torch.all(view_mask[:, 0]):
-            raise ValueError("The primary view must be available for every NDG node")
-        if not torch.all(view_mask[:, 1]):
-            raise ValueError("Dataset metrics view must be available for every NDG node")
+        if self.cluster_router is not None and not torch.all(view_mask[:, :2]):
+            raise ValueError("The NDG and metrics views must be available for every NDG node")
         projected = self.project_views(ndg_x, ast_x, cfg_x, metrics_x)
         projected = projected.masked_fill(~view_mask.bool().unsqueeze(-1), 0)
         gate_logits = self.gate(projected).squeeze(-1)
@@ -180,6 +188,8 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
             dropout=config.dropout,
             metrics_view_dim=config.metrics_dim,
         )
+        self.register_buffer("enabled_views", torch.tensor([v in config.views for v in VIEW_NAMES]),
+                             persistent=False)
         self.late_output_projection = nn.Sequential(
             nn.Linear(config.hidden_dim, config.output_dim),
             nn.GELU(),
@@ -260,8 +270,9 @@ class NDGMultiViewRelationalGATEncoder(nn.Module):
         ndg_embeddings = self.output_projection(torch.cat(layer_outputs, dim=-1))
         if return_fusion_inputs:
             return self.late_fusion.project_views(ndg_embeddings, ast_x, cfg_x, metrics_x)
+        fusion_mask = view_mask.bool() & self.enabled_views
         fused, view_weights, view_embeddings, routing = self.late_fusion(
-            ndg_embeddings, ast_x, cfg_x, view_mask, metrics_x=metrics_x, return_routing=True)
+            ndg_embeddings, ast_x, cfg_x, fusion_mask, metrics_x=metrics_x, return_routing=True)
         attention.update({key: value.detach() for key, value in routing.items()})
         embeddings = self.late_output_projection(fused)
         attention["view_weights"] = view_weights.detach()

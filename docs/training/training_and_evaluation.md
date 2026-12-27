@@ -179,8 +179,10 @@ retraining, and a run takes about 10 seconds per model instead of 3.5 minutes.
 
 ## Classic baselines on the same splits
 
-`scripts/classic_baselines.py` trains a Random Forest and a Logistic Regression
-on the 20 metrics of each project's training classes, using the `split.csv`
+`scripts/classic_baselines.py` trains a Random Forest (`rf`), a Logistic
+Regression (`lr`), Gaussian Naive Bayes (`nb`), an RBF SVM (`svm`) and XGBoost
+(`xgb`, needs the `xgboost` package) with fixed, untuned settings
+(`--models` selects a subset) on the 20 metrics of each project's training classes, using the `split.csv`
 files of finished runs, and scores the test classes with threshold 0.5. It
 writes the same run layout, so the classic models can be added to a multi-seed
 summary:
@@ -218,6 +220,13 @@ classic baseline) trained on the 20 metrics of the **training** classes
 With either option, `predictions.csv` gains an `rf_probability` column; with
 `--rf-blend`, `metrics.csv` gains `rf_blend_weight` and `checkpoints/ndg.pt`
 stores it, so the saved model plus the RF column reproduce the predictions.
+
+## View ablation
+
+`--views` (gated baseline only) lists the views the fusion may use, for
+example `--views ndg,metrics` or `--views cfg`. Left-out views are masked the
+same way as a missing CFG, so they get weight zero and cannot change any
+prediction. The default is all four views.
 
 ## Analyses of finished runs
 
