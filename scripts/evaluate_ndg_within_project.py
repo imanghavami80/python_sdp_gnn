@@ -89,9 +89,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--rf-feature", action="store_true",
                         help="Add a Random Forest defect probability (out-of-fold on training classes) as one "
                              "extra metrics-view input.")
-    parser.add_argument("--rf-blend", action="store_true",
+    parser.add_argument("--rf-blend", action=argparse.BooleanOptionalAction, default=True,
                         help="Blend the final probability with a Random Forest's: (1-a)*model + a*RF, with a "
-                             "chosen on validation from 0, 0.25, 0.5, 0.75.")
+                             "chosen on validation from 0, 0.25, 0.5, 0.75 (default on; --no-rf-blend turns it off).")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -126,7 +126,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
     if args.rf_blend and args.threshold != 'fixed':
-        parser.error("--rf-blend uses the fixed 0.5 threshold")
+        parser.error("--rf-blend uses the fixed 0.5 threshold; add --no-rf-blend for --threshold val_f1")
     return args
 
 

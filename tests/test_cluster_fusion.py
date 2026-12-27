@@ -180,7 +180,7 @@ def test_runner_masking_source_weights_artifacts_and_checkpoint_replay(tmp_path,
     split = split_files(names, paths, labels, 43)
     index = pd.DataFrame(dict(dataset_name='p', name=names, label=labels))
     lookup = {('p',name):rng.normal(size=8).astype('float32') for name in names}
-    options = ['--seed','43', '--embedding-dim','8', '--fusion',mode]
+    options = ['--seed','43', '--embedding-dim','8', '--fusion',mode, '--no-rf-blend']  # GNN path only; RF blend: test_rf_hybrid.py
     if mode == 'cluster':
         options += ['--fusion-routing',routing]
     args = runner.parse_args(options)

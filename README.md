@@ -14,7 +14,8 @@ PROMISE CSV + matching Java source release
   -> source-file-grouped train / validation / test split per project
   -> train AST and CFG encoders, then freeze them
   -> train NDG encoder, Metrics projection and four-view fusion
-  -> validation-selected checkpoint (EMA, >= 50 epochs), threshold 0.5 -> test -> macro project scores
+  -> validation-selected checkpoint (EMA, >= 50 epochs)
+  -> blend with a training-only Random Forest (weight chosen on validation), threshold 0.5 -> test -> macro project scores
 ```
 
 NDG nodes start with a 19-value dependency signature derived from the graph.

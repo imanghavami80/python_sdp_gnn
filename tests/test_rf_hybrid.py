@@ -57,12 +57,14 @@ def test_blend_weight_follows_validation_loss():
     assert rf_hybrid.choose_blend_weight(y, model, model) == 0.0  # ties go to the smaller weight
 
 
-def test_blend_requires_fixed_threshold():
+def test_blend_is_default_and_requires_fixed_threshold():
+    assert runner.parse_args([]).rf_blend and not runner.parse_args(['--no-rf-blend']).rf_blend
     with pytest.raises(SystemExit):
-        runner.parse_args(['--rf-blend', '--threshold', 'val_f1'])
+        runner.parse_args(['--threshold', 'val_f1'])
+    assert not runner.parse_args(['--threshold', 'val_f1', '--no-rf-blend']).rf_blend
 
 
-@pytest.mark.parametrize('flags', [['--rf-feature'], ['--rf-blend'], ['--rf-feature', '--rf-blend']])
+@pytest.mark.parametrize('flags', [['--rf-feature', '--no-rf-blend'], [], ['--rf-feature']])
 def test_end_to_end_rf_options_hide_test_labels(tmp_path, monkeypatch, flags):
     rng = np.random.default_rng(42)
     n = 40

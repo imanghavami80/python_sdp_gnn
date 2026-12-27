@@ -27,7 +27,7 @@ experiment results.
        fusion = attention over the four views (NDG, metrics, AST, CFG) per class
          · baseline: one shared attention gate
          · cluster fusion: classes are clustered; each cluster has its own attention expert
- 8. Pick the checkpoint on validation classes, threshold 0.5 → score the test classes once
+ 8. Pick the checkpoint on validation classes, blend with a training-only Random Forest (weight chosen on validation), threshold 0.5 → score the test classes once
                                     │
                                     ▼                     outputs/promise/<run>/summary.md
 ```

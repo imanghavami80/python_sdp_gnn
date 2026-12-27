@@ -103,8 +103,8 @@ shared keep rule.
 
 ### P2. Use the metrics as well as a Random Forest does: RF hybrid
 
-> **Status: runs done (2026-12-27); default not changed, waiting for the
-> user's decision.** Runs in `outputs/promise/v2/p2/` (P0 encoders reused;
+> **Status: done (2026-12-27). `--rf-blend` is now the default
+> (`--no-rf-blend` turns it off).** Runs in `outputs/promise/v2/p2/` (P0 encoders reused;
 > with both options off, seed 17 reproduced P1 exactly).
 >
 > | Dev seeds, mean | F1 | MCC | PR AUC | ROC AUC | Brier |
