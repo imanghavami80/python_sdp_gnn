@@ -20,7 +20,7 @@ from thesis_project.models import NDGEncoderConfig
 from thesis_project.features.ndg_node_inputs import dependency_feature_names
 from thesis_project.training import upstream
 from thesis_project.training.ndg import binary_metrics, make_model, model_inputs
-from thesis_project.training import rf_hybrid
+from thesis_project.training import profile_experts, rf_hybrid
 from thesis_project.training.within_project import (
     InsufficientClassSupport, split_files, scale_from_training, train_masked,
 )
@@ -95,6 +95,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--views", default="ndg,metrics,ast,cfg",
                         help="Comma-separated views the fusion may use (ablation, gated baseline only); "
                              "left-out views are masked like a missing CFG.")
+    parser.add_argument("--profile-experts", default="0", choices=["0", "1", "2", "3", "4", "5", "6", "auto"],
+                        help="Profile-cluster experts on top of the trained gated baseline: K clusters of the "
+                             "baseline's per-class view weights, one zero-initialized logit correction per "
+                             "cluster (0 = off; auto = choose K from 1-6 by validation loss).")
+    parser.add_argument("--profile-control", choices=["none", "random"], default="none",
+                        help="random: keep each split's cluster sizes but shuffle the members (control).")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -128,6 +134,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
+    if args.profile_experts != "0" and args.fusion != "gated":
+        parser.error("--profile-experts builds on the gated baseline (--fusion gated)")
+    if args.profile_control != "none" and args.profile_experts == "0":
+        parser.error("--profile-control needs --profile-experts")
     views = tuple(v.strip() for v in args.views.split(",") if v.strip())
     if not views or len(set(views)) != len(views) or set(views) - {"ndg", "metrics", "ast", "cfg"}:
         parser.error("--views must be a comma-separated subset of ndg,metrics,ast,cfg")
@@ -274,8 +284,16 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     model.eval()
     with torch.no_grad():
         embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
-        probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
+        base_logits = model.classifier(embeddings).view(-1).cpu().numpy()
+        probabilities = torch.sigmoid(torch.as_tensor(base_logits)).numpy()
     test, val = split['test'], split['validation']
+    profile = None
+    if args.profile_experts != '0':
+        profile = profile_experts.profile_experts(
+            view_info['view_weights'].cpu().numpy(), embeddings.cpu().numpy(), base_logits,
+            graph.y.cpu().numpy(), split, args.seed+4000, args.profile_experts, args.profile_control)
+        probabilities = torch.sigmoid(torch.as_tensor(profile.logits)).numpy()
+        save_profile_outputs(profile, view_info['view_weights'].cpu().numpy(), base, split, args, directory)
     rf_alpha = None
     if args.rf_blend:
         rf_alpha = rf_hybrid.choose_blend_weight(base.y[val], probabilities[val], rf_probability[val])
@@ -290,8 +308,11 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     predictions.to_csv(directory/'predictions.csv', index=False)
     cluster_summary = save_cluster_outputs(model, graph, base, split, view_info, epoch, directory)
     selected = dict(ast=ast_checkpoint['selected_epochs'], cfg=cfg_checkpoint['selected_epochs'], ndg=epoch)
-    pd.concat([history_frame(stage, h, selected[stage]) for stage, h in
-               [('ast', ah), ('cfg', ch), ('ndg', history)]], ignore_index=True).reindex(
+    stages = [('ast', ah), ('cfg', ch), ('ndg', history)]
+    if profile is not None:
+        selected['profile'] = profile.selected_epoch
+        stages.append(('profile', profile.history))
+    pd.concat([history_frame(stage, h, selected[stage]) for stage, h in stages], ignore_index=True).reindex(
         columns=HISTORY_COLUMNS).to_csv(directory/'history.csv', index=False)
     checkpoints = directory/'checkpoints'
     checkpoints.mkdir(exist_ok=True)
@@ -303,7 +324,11 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                     ndg_node_feature_names=args.ndg_node_feature_names, fusion=cluster_summary,
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
                     model_inputs={k: v.detach().cpu() for k,v in model_inputs(graph).items()},
-                    rf_blend_weight=rf_alpha, refit_after_selection=False), checkpoints/'ndg.pt')
+                    rf_blend_weight=rf_alpha, refit_after_selection=False,
+                    profile_experts=None if profile is None else dict(
+                        clusters=profile.clusters, control=args.profile_control, centroids=profile.centroids,
+                        assignment=profile.assignment, weight=profile.expert_weight, bias=profile.expert_bias,
+                        selected_epoch=profile.selected_epoch)), checkpoints/'ndg.pt')
     metrics = binary_metrics(base.y[test], probabilities[test], threshold)
     row = dict(project=base.dataset_name, train=len(split['train']), validation=len(val), test=len(test),
                test_defective=int(base.y[test].sum()), threshold=threshold,
@@ -312,6 +337,8 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                seconds=round(time.perf_counter()-started, 1))
     if args.rf_blend:
         row['rf_blend_weight'] = rf_alpha
+    if profile is not None:
+        row.update(profile_clusters=profile.clusters, profile_epoch=profile.selected_epoch)
     return row, predictions
 
 
@@ -329,6 +356,29 @@ def history_frame(stage, history, selected_epoch):
     frame.insert(0, 'stage', stage)
     frame['selected'] = frame.epoch.eq(selected_epoch)
     return frame
+
+
+def save_profile_outputs(profile, weights, base, split, args, directory):
+    """Profile experts: each class's cluster and view weights, plus a short summary."""
+    roles = np.empty(len(base.names), dtype=object)
+    for role, indices in split.items():
+        roles[indices] = role
+    clusters = pd.DataFrame(dict(name=base.names, split=roles, cluster=profile.assignment))
+    for view, column in zip(['ndg', 'metrics', 'ast', 'cfg'], weights.T, strict=True):
+        clusters[f'weight_{view}'] = column.round(4)
+    clusters.to_csv(directory/'clusters.csv', index=False)
+    summary = dict(method='profile_experts', clusters=profile.clusters, requested=args.profile_experts,
+                   control=args.profile_control, selected_epoch=profile.selected_epoch,
+                   validation_loss=profile.validation_loss,
+                   centroids={f'cluster_{k}': dict(zip(['ndg', 'metrics', 'ast', 'cfg'], map(float, c)))
+                              for k, c in enumerate(profile.centroids)},
+                   cluster_sizes={role: np.bincount(profile.assignment[idx], minlength=profile.clusters).tolist()
+                                  for role, idx in split.items()},
+                   expert_weight_norm=[float(np.linalg.norm(w)) for w in profile.expert_weight],
+                   expert_bias=[float(b) for b in profile.expert_bias],
+                   settings=dict(epochs=profile_experts.EPOCHS, lr=profile_experts.LEARNING_RATE,
+                                 l2=profile_experts.L2, candidate_k=list(profile_experts.CANDIDATE_K)))
+    (directory/'cluster_summary.json').write_text(json.dumps(summary, indent=2))
 
 
 def save_cluster_outputs(model, graph, base, split, info, epoch, directory):

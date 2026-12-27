@@ -126,3 +126,33 @@ zero-masked concatenated descriptors. It differs from the exact masked routing
 distance and does not measure final defect-prediction quality. Cluster IDs are
 local to a project/run; cluster 0 is not a universal software category.
 Attention patterns are descriptive, not causal explanations.
+
+## Profile-cluster experts (second stage)
+
+`--profile-experts K` (with `--fusion gated`;
+[profile_experts.py](../../src/thesis_project/training/profile_experts.py))
+is a different way to use clustering. It runs after the gated baseline is
+trained and selected, and leaves the baseline unchanged:
+
+1. **Profiles.** The frozen baseline gives every class its four fusion view
+   weights (NDG, metrics, AST, CFG). They need no label, so held-out classes
+   get them too.
+2. **Clusters.** K-means groups the training classes' profiles into K
+   clusters; every other class goes to its nearest centroid. Classes are thus
+   grouped by *which views the model relies on*, not by embedding similarity.
+3. **Experts.** Cluster `k` corrects the baseline logit with
+   `h · u_k + b_k`, where `h` is the baseline's final class embedding.
+   `u_k` and `b_k` start at zero, so training starts from the baseline.
+4. **Training.** Only the experts are trained: 100 full-batch Adam steps
+   (learning rate 0.01) on training classes with the baseline's
+   class-balanced loss plus an L2 penalty (0.01). Validation loss picks the
+   step, and step 0 (the plain baseline) is a candidate.
+5. `K = auto` fits K = 1, …, 6 and keeps the K with the lowest validation
+   loss (ties go to the smaller K). The RF blend, when on, is applied after.
+
+Controls: `K = 1` is one expert for all classes (no clustering), and
+`--profile-control random` keeps every split's cluster sizes but shuffles the
+members. Outputs: `clusters.csv` (cluster and view weights per class),
+`cluster_summary.json` (centroids, sizes, expert norms, chosen step), a
+`profile` stage in `history.csv`, `profile_clusters` / `profile_epoch` in
+`metrics.csv`, and the experts in `checkpoints/ndg.pt`.
