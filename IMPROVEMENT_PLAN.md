@@ -37,6 +37,89 @@ Starting point (final seeds, mean over 5 seeds × 6 projects):
 - Test labels are never used for any decision.
 - One commit per step on `improve-v2`, with a short result record.
 
+## Order of work
+
+Done: P0, P1 (minimum 50 epochs), P2 (RF blend). Current development-seed
+reference: baseline F1 0.6885 / MCC 0.4737, cluster 0.6882 / 0.4759.
+
+Next, in this order (the R items answer an external reviewer's comments):
+
+1. **R1** missing-CFG analysis and **R2** clustering-assumption check (analysis
+   only, no new training).
+2. **R3** ablation and **R6** more classic baselines.
+3. **P3** two-stage cluster fusion, together with **R4** the choice of K.
+4. **R5** inductive NDG protocol.
+5. P4–P8 as below.
+
+Not in the plan yet: re-implementing state-of-the-art models as baselines.
+The user will first choose which published models to compare with.
+
+## Reviewer items (R1–R6)
+
+### R1. Classes without a CFG
+
+**Comment:** how is fusion done when a class has no CFG?
+**Fact:** about 10% of classes have no CFG (250 of 2,600; all have an AST).
+Fusion masks that view (`view_mask`: zero vector, attention logit −∞), so the
+weights are renormalized over NDG, metrics and AST.
+**Do:** report F1/MCC/PR AUC separately for classes with and without a CFG,
+for the baseline and the cluster model, from the saved predictions; describe
+the masking in `docs/model/`.
+**Cost:** very small, no new runs.
+
+### R2. Check the clustering assumption
+
+**Comment:** two classes can have similar embeddings but different reasons
+for being defective, or different embeddings but need the same mix of views.
+**Do:** on the saved baseline runs, measure whether classes in the same
+cluster have similar per-class view weights (within-cluster vs
+between-cluster spread of the gate weights, and the agreement between
+embedding clusters and clusters of the view weights). If they are not
+similar, P3 clusters on the view weights instead of the embeddings.
+**Cost:** small, no new runs.
+
+### R3. Ablation
+
+**Comment:** the contribution of each view, and of clustering, must be shown.
+**Change:** `--views` option (for example `--views ndg,metrics`) that masks
+the left-out views with the existing `view_mask`.
+**Runs** (development seeds, baseline; RF blend on and off):
+- single view: NDG only, metrics only, AST only, CFG only;
+- leave one view out: all four views minus one;
+- full model with and without the RF blend;
+- clustering: baseline vs cluster vs uniform control (and R4).
+Repeated once on the final seeds at the end.
+**Cost:** medium; reuses the P0 encoders.
+
+### R4. Choice of the number of clusters K
+
+**Comment:** why K = 3?
+**Runs:** K = 1, 2, 3, 4, 5, 6 on the development seeds (K = 1 is "no
+clustering"). K is chosen by validation loss only; test scores are reported
+for all K as a sensitivity table. Done together with P3, with its winner.
+**Cost:** small; reuses the P0 encoders.
+
+### R5. Inductive NDG protocol
+
+**Comment:** the evaluation mixes transductive and inductive parts; is there
+leakage?
+**Fact:** test labels are hidden (NaN) and never used; flipping them leaves
+every prediction unchanged (tested). AST/CFG encoders are inductive (trained
+on training classes). The NDG is transductive: test nodes' features and
+edges are in the graph during training.
+**Change:** `--inductive-ndg`: test nodes and their edges are removed from the
+graph during training and selection, and added back only for inference.
+Report both protocols. Also add a short "what each stage sees" table to
+`docs/training/`.
+**Cost:** medium.
+
+### R6. More classic baselines
+
+**Comment:** baseline methods are needed for comparison.
+**Change:** add Naive Bayes, SVM (RBF, class-balanced) and XGBoost to
+`scripts/classic_baselines.py`, on the same splits as RF and LR.
+**Cost:** small.
+
 ## Steps, highest priority first
 
 ### P0. Reference runs and classic baselines (must run first)
