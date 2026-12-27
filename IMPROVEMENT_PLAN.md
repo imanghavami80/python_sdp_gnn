@@ -269,6 +269,30 @@ model.
 
 ### P3. Two-stage cluster fusion, starting from the trained baseline
 
+> **Status: run (2026-12-29), rejected by the keep rule.** Implemented as
+> profile-cluster experts (`--profile-experts`, design changed by R2: K-means
+> on the baseline's view weights, zero-initialized per-cluster logit
+> corrections trained after the frozen baseline). Runs in
+> `outputs/promise/v2/p3/` (RF blend on).
+>
+> | Dev seeds, mean | F1 | MCC | Baseline kept (epoch 0) |
+> | --- | ---: | ---: | ---: |
+> | Baseline | 0.6885 | 0.4737 | – |
+> | Current cluster router | 0.6882 | 0.4759 | – |
+> | **P3, K by validation (`auto`)** | 0.6880 | 0.4725 | 80% of runs |
+> | Random clusters, `auto` | 0.6884 | 0.4735 | 80% |
+> | K = 1 (no clustering) | 0.6883 | 0.4728 | 90% |
+> | K = 2 / 3 / 4 / 5 / 6 | 0.6883 / 0.6880 / 0.6880 / 0.6872 / 0.6888 | 0.4735 / 0.4730 / 0.4725 / 0.4721 / 0.4742 | 87–93% |
+> | Random clusters, K = 3 | 0.6890 | 0.4748 | 90% |
+>
+> `auto` chose K = 1 in 25 of 30 runs. **Why it fails:** the frozen
+> baseline fits its training classes almost perfectly (class-balanced loss
+> 0.074 on training classes vs 1.33 on validation), so experts trained on
+> training classes learn corrections that only raise validation loss (1.33 →
+> 1.43 after one step). Validation therefore keeps the plain baseline. This
+> overfitting gap also explains why earlier cluster methods trained on
+> training classes could not help.
+
 **Problem:** in joint training the experts start random or at zero and barely
 move before the checkpoint is chosen, so clustering adds nothing measurable.
 
