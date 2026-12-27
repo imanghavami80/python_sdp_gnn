@@ -103,6 +103,25 @@ shared keep rule.
 
 ### P2. Use the metrics as well as a Random Forest does: RF hybrid
 
+> **Status: runs done (2026-12-27); default not changed, waiting for the
+> user's decision.** Runs in `outputs/promise/v2/p2/` (P0 encoders reused;
+> with both options off, seed 17 reproduced P1 exactly).
+>
+> | Dev seeds, mean | F1 | MCC | PR AUC | ROC AUC | Brier |
+> | --- | ---: | ---: | ---: | ---: | ---: |
+> | P1 baseline | 0.6783 | 0.4525 | 0.7192 | 0.7910 | 0.2192 |
+> | P1 cluster | 0.6735 | 0.4459 | 0.7221 | 0.7933 | 0.2200 |
+> | Random Forest | 0.6560 | 0.4297 | 0.7308 | 0.7901 | 0.1691 |
+> | `--rf-feature` baseline | 0.6585 | 0.4271 | 0.7154 | 0.7854 | 0.2256 |
+> | `--rf-feature` cluster | 0.6548 | 0.4187 | 0.7086 | 0.7834 | 0.2302 |
+> | **`--rf-blend` baseline** | **0.6885** | **0.4737** | **0.7687** | **0.8147** | **0.1611** |
+> | **`--rf-blend` cluster** | **0.6882** | **0.4759** | **0.7679** | **0.8151** | **0.1602** |
+>
+> `--rf-feature` fails (F1 drops on almost every seed). `--rf-blend` passes:
+> better F1 and MCC on 4/5 (baseline) and 5/5 (cluster) seeds, and better than
+> the Random Forest on every metric. The validation-chosen RF weight is 0.75 in
+> 37 of 60 project runs, 0.5 in 21, 0.25 in 2.
+
 **Problem:** RF on the metrics has MCC 0.428 and ROC AUC 0.802, higher than our
 model.
 
