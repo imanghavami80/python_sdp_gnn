@@ -39,7 +39,7 @@ Starting point (final seeds, mean over 5 seeds × 6 projects):
 
 ## Order of work
 
-Done: P0, P1 (minimum 50 epochs), P2 (RF blend). Current development-seed
+Done: P0, P1 (minimum 50 epochs), P2 (RF blend), R1, R2, R3, R6. Current development-seed
 reference: baseline F1 0.6885 / MCC 0.4737, cluster 0.6882 / 0.4759.
 
 Next, in this order (the R items answer an external reviewer's comments):
@@ -103,6 +103,26 @@ similar, P3 clusters on the view weights instead of the embeddings.
 
 ### R3. Ablation
 
+> **Status: done (2026-12-28).** Baseline model, development seeds, runs in
+> `outputs/promise/v2/r3/` (P0 encoders reused; defaults reproduced P2).
+>
+> | Views | Without RF blend F1 / MCC | With RF blend F1 / MCC |
+> | --- | ---: | ---: |
+> | All four | **0.678 / 0.453** | **0.689 / 0.474** |
+> | NDG only | 0.653 / 0.419 | – |
+> | Metrics only | 0.637 / 0.377 | – |
+> | AST only | 0.637 / 0.352 | – |
+> | CFG only | 0.581 / 0.280 | – |
+> | All minus NDG | 0.657 / 0.411 | 0.673 / 0.444 |
+> | All minus metrics | 0.652 / 0.410 | 0.684 / 0.471 |
+> | All minus AST | 0.664 / 0.437 | 0.681 / 0.467 |
+> | All minus CFG | 0.663 / 0.435 | 0.686 / 0.476 |
+>
+> Every view adds to the GNN: removing any one lowers F1 by 1.5–2.6 points
+> (on 4–5 of 5 seeds). NDG is the strongest single view; CFG the weakest.
+> With the RF blend, NDG still matters most (−1.5 F1); metrics overlap with
+> the RF; CFG adds almost nothing (−0.2 F1, MCC +0.003).
+
 **Comment:** the contribution of each view, and of clustering, must be shown.
 **Change:** `--views` option (for example `--views ndg,metrics`) that masks
 the left-out views with the existing `view_mask`.
@@ -137,6 +157,11 @@ Report both protocols. Also add a short "what each stage sees" table to
 **Cost:** medium.
 
 ### R6. More classic baselines
+
+> **Status: done (2026-12-28).** Same splits, development seeds, F1 / MCC /
+> PR AUC: RF 0.656 / 0.430 / 0.731, XGBoost 0.648 / 0.406 / 0.721,
+> LR 0.632 / 0.365 / 0.701, NB 0.628 / 0.373 / 0.689, SVM 0.568 / 0.347 /
+> 0.689. Our model (0.689 / 0.474 / 0.769) beats all five on every metric.
 
 **Comment:** baseline methods are needed for comparison.
 **Change:** add Naive Bayes, SVM (RBF, class-balanced) and XGBoost to
