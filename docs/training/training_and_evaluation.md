@@ -191,6 +191,27 @@ summary:
   --output outputs/promise/multiseed/<name>/summary_with_classic
 ```
 
+## Optional Random Forest hybrid
+
+Two options, off by default, use a Random Forest (the same forest as the
+classic baseline) trained on the 20 metrics of the **training** classes
+([rf_hybrid.py](../../src/thesis_project/training/rf_hybrid.py)):
+
+- `--rf-feature` adds the forest's defect probability as one extra metrics-view
+  input. Training classes get an out-of-fold probability (stratified 5-fold,
+  grouped by source file, inside the training set), so no class is scored by a
+  forest that saw it. Validation and test classes get the probability of a
+  forest fitted on all training classes. The column is standardized with
+  training statistics.
+- `--rf-blend` replaces the final probability with
+  `(1 - a) * p_model + a * p_rf`. The weight `a` is chosen from
+  0, 0.25, 0.5, 0.75 by the lowest class-balanced log loss on the validation
+  classes (ties go to the smaller weight). It requires the fixed 0.5 threshold.
+
+With either option, `predictions.csv` gains an `rf_probability` column; with
+`--rf-blend`, `metrics.csv` gains `rf_blend_weight` and `checkpoints/ndg.pt`
+stores it, so the saved model plus the RF column reproduce the predictions.
+
 ## Replay a saved model
 
 `checkpoints/ndg.pt` holds the selected model and its exact inputs, so test

@@ -20,6 +20,7 @@ from thesis_project.models import NDGEncoderConfig
 from thesis_project.features.ndg_node_inputs import dependency_feature_names
 from thesis_project.training import upstream
 from thesis_project.training.ndg import binary_metrics, make_model, model_inputs
+from thesis_project.training import rf_hybrid
 from thesis_project.training.within_project import (
     InsufficientClassSupport, split_files, scale_from_training, train_masked,
 )
@@ -85,6 +86,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--reuse-upstream", type=Path, default=None,
                         help="Finished run folder whose selected AST/CFG encoders are loaded instead of retrained. "
                              "Its split files must match this run's.")
+    parser.add_argument("--rf-feature", action="store_true",
+                        help="Add a Random Forest defect probability (out-of-fold on training classes) as one "
+                             "extra metrics-view input.")
+    parser.add_argument("--rf-blend", action="store_true",
+                        help="Blend the final probability with a Random Forest's: (1-a)*model + a*RF, with a "
+                             "chosen on validation from 0, 0.25, 0.5, 0.75.")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -118,6 +125,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
+    if args.rf_blend and args.threshold != 'fixed':
+        parser.error("--rf-blend uses the fixed 0.5 threshold")
     return args
 
 
@@ -235,6 +244,16 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         num_forward_relations=config.num_edge_types // 2,
     )[base.dataset_name]
     graph, preprocessing = scale_from_training(graph, split['train'])
+    rf_probability = None
+    if args.rf_feature or args.rf_blend:
+        rf_probability = rf_hybrid.rf_probabilities(base.metrics_x, base.y, np.asarray(split['train']),
+                                                    np.asarray(base.source_paths), args.seed+3000)
+    if args.rf_feature:
+        column = torch.as_tensor(rf_probability, dtype=graph.metrics_x.dtype)
+        mean, std = column[split['train']].mean(), column[split['train']].std(unbiased=False)
+        column = (column-mean)/(std if std > 1e-6 else 1.)
+        graph = replace(graph, metrics_x=torch.cat([graph.metrics_x, column[:, None]], dim=1))
+        preprocessing.update(rf_feature_mean=float(mean), rf_feature_std=float(std))
     # Expose no test labels to loss/epoch/threshold code.
     hidden_y = graph.y.clone()
     hidden_y[split['test']] = float('nan')
@@ -248,11 +267,17 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
         probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
     test, val = split['test'], split['validation']
+    rf_alpha = None
+    if args.rf_blend:
+        rf_alpha = rf_hybrid.choose_blend_weight(base.y[val], probabilities[val], rf_probability[val])
+        probabilities = (1-rf_alpha)*probabilities + rf_alpha*rf_probability
     rows = np.concatenate([val, test])
     predictions = pd.DataFrame(dict(name=np.array(base.names)[rows],
                                     split=['validation'] * len(val) + ['test'] * len(test),
                                     label=base.y[rows].astype(int), probability=probabilities[rows],
                                     prediction=(probabilities[rows] >= threshold).astype(int)))
+    if rf_probability is not None:
+        predictions['rf_probability'] = rf_probability[rows]
     predictions.to_csv(directory/'predictions.csv', index=False)
     cluster_summary = save_cluster_outputs(model, graph, base, split, view_info, epoch, directory)
     selected = dict(ast=ast_checkpoint['selected_epochs'], cfg=cfg_checkpoint['selected_epochs'], ndg=epoch)
@@ -269,13 +294,15 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                     ndg_node_feature_names=args.ndg_node_feature_names, fusion=cluster_summary,
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
                     model_inputs={k: v.detach().cpu() for k,v in model_inputs(graph).items()},
-                    refit_after_selection=False), checkpoints/'ndg.pt')
+                    rf_blend_weight=rf_alpha, refit_after_selection=False), checkpoints/'ndg.pt')
     metrics = binary_metrics(base.y[test], probabilities[test], threshold)
     row = dict(project=base.dataset_name, train=len(split['train']), validation=len(val), test=len(test),
                test_defective=int(base.y[test].sum()), threshold=threshold,
                **{metric: metrics[metric] for metric in METRIC_COLUMNS},
                ast_epoch=selected['ast'], cfg_epoch=selected['cfg'], ndg_epoch=epoch,
                seconds=round(time.perf_counter()-started, 1))
+    if args.rf_blend:
+        row['rf_blend_weight'] = rf_alpha
     return row, predictions
 
 
@@ -356,7 +383,7 @@ def main():
     cfg, nv, sv, iv, ev, cfg_features = upstream.load_cfg_inputs(*[common.resolve_path(p) for p in
         [args.cfg_index, args.cfg_node_vocab, args.cfg_stmt_vocab, args.cfg_invoke_vocab, args.cfg_edge_vocab, args.cfg_feature_names]])
     common.validate_cfg_inputs(common.resolve_path(args.cfg_index), ev)
-    config = NDGEncoderConfig(metrics_dim=len(metric_names), ast_dim=args.embedding_dim, cfg_dim=args.embedding_dim,
+    config = NDGEncoderConfig(metrics_dim=len(metric_names)+int(args.rf_feature), ast_dim=args.embedding_dim, cfg_dim=args.embedding_dim,
                               num_edge_types=2*len(ndg_vocab), ndg_node_dim=len(args.ndg_node_feature_names),
                               hidden_dim=args.hidden_dim,
                               output_dim=args.embedding_dim, num_layers=args.ndg_layers, heads=args.heads,
