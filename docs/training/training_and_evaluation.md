@@ -219,6 +219,19 @@ With either option, `predictions.csv` gains an `rf_probability` column; with
 `--rf-blend`, `metrics.csv` gains `rf_blend_weight` and `checkpoints/ndg.pt`
 stores it, so the saved model plus the RF column reproduce the predictions.
 
+## Analyses of finished runs
+
+[scripts/view_analysis.py](../../scripts/view_analysis.py) reads saved
+checkpoints and predictions and trains nothing:
+
+- `missing-cfg --run baseline=<root> [--run cluster=<root>] --output <path>`:
+  test scores for classes with and without a CFG (test classes pooled per
+  seed), for the final probability, the GNN alone and the Random Forest alone.
+- `cluster-assumption --root <baseline root> [--clusters 3] --output <path>`:
+  how much of the per-class view-weight variance K-means clusters of the
+  router's descriptors explain (eta squared), against random clusters and
+  against K-means on the view weights themselves.
+
 ## Replay a saved model
 
 `checkpoints/ndg.pt` holds the selected model and its exact inputs, so test

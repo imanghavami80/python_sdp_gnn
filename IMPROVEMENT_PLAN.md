@@ -58,6 +58,18 @@ The user will first choose which published models to compare with.
 
 ### R1. Classes without a CFG
 
+> **Status: done (2026-12-28).** Test classes pooled per seed, mean over the
+> development seeds (baseline; the cluster model is almost identical):
+>
+> | Subset (test classes per seed, defect rate) | Final F1 / MCC | GNN alone | RF alone |
+> | --- | ---: | ---: | ---: |
+> | With CFG (468, 42%) | 0.705 / 0.497 | 0.686 / 0.451 | 0.680 / 0.467 |
+> | Without CFG (52, 19%) | 0.614 / 0.555 | **0.690 / 0.642** | 0.532 / 0.443 |
+>
+> The masking works: the GNN is as good on classes without a CFG as on the
+> others. But the RF is weak there, so the blend lowers F1 on them by 7.5
+> points. Follow-up idea (not run): a blend weight per CFG availability.
+
 **Comment:** how is fusion done when a class has no CFG?
 **Fact:** about 10% of classes have no CFG (250 of 2,600; all have an AST).
 Fusion masks that view (`view_mask`: zero vector, attention logit −∞), so the
@@ -68,6 +80,17 @@ the masking in `docs/model/`.
 **Cost:** very small, no new runs.
 
 ### R2. Check the clustering assumption
+
+> **Status: done (2026-12-28).** Baseline runs, K = 3, training classes:
+> - View weights do differ between classes (mean SD 0.145 per view).
+> - Embedding clusters (what the router uses) explain **21%** of the
+>   view-weight variance: far more than random clusters (1%; p < 0.05 in 28 of
+>   30 runs), but far less than clusters of the view weights themselves
+>   (**73%**). The two clusterings barely agree (ARI 0.14). Same result on
+>   classes that have all four views (22% vs 74%).
+> - So the reviewer is largely right: similar embeddings only weakly imply a
+>   similar mix of views. **P3 should route on the trained baseline's view
+>   weights (view-usage profiles), not on the embeddings.**
 
 **Comment:** two classes can have similar embeddings but different reasons
 for being defective, or different embeddings but need the same mix of views.
