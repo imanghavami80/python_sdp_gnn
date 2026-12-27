@@ -78,7 +78,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="NDG/fusion checkpoint rule: lowest validation loss, lowest 3-epoch trailing mean, "
                              "an exponential moving average of the weights, or (final) the moving average after "
                              "--ndg-epochs epochs with no early stopping.")
-    parser.add_argument("--min-epochs", type=int, default=10,
+    parser.add_argument("--min-epochs", type=int, default=50,
                         help="First NDG/fusion epoch that may be selected; patience counts eligible epochs only.")
     parser.add_argument("--threshold", choices=["val_f1", "fixed"], default="fixed",
                         help="Decision threshold: maximize validation F1, or fixed 0.5.")

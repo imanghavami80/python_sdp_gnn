@@ -72,8 +72,8 @@ RF/LR.
 
 ### P1. Train long enough: stopping rule
 
-> **Status: runs done (2026-12-17); default not changed yet, waiting for the
-> user's decision.** Runs in `outputs/promise/v2/p1/` (P0 encoders reused; the
+> **Status: done (2026-12-27). `--min-epochs 50` is now the default (old rule:
+> `--min-epochs 10`).** Runs in `outputs/promise/v2/p1/` (P0 encoders reused; the
 > default settings reproduced P0 seed 17 exactly).
 >
 > | Dev seeds, mean F1 / MCC | Baseline | Cluster | Rule |

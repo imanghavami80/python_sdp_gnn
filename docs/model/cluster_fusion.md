@@ -86,7 +86,7 @@ fitting observations. The underlying NDG is transductive, so held-out unlabeled
 features may still influence training-node embeddings through graph edges.
 
 Checkpoint selection is the same as for the baseline (validation loss of the
-EMA-averaged weights, from epoch 10; see
+EMA-averaged weights, from epoch 50; see
 [training](../training/training_and_evaluation.md)). The saved checkpoint holds
 the centroids of the selected step, and the decision threshold is 0.5.
 Inference uses those saved centroids without refitting. AST and CFG encoders remain frozen throughout NDG/fusion training.

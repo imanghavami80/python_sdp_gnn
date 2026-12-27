@@ -33,7 +33,7 @@ stops before training if a selected project is ineligible.
    AdamW and gradient clipping at norm 5 are used for this stage.
 5. **Selection:** keep an exponential moving average (EMA, decay 0.9 per step) of
    the NDG/fusion weights and select the averaged state with the lowest validation
-   loss, from epoch 10 onward, with patience and minimum improvement. The average
+   loss, from epoch 50 onward, with patience and minimum improvement. The average
    smooths the noisy validation curve of these small projects, and the minimum
    stops a model from being chosen after only a few updates. Cluster models save
    the centroids of the selected step. There is no retraining on train+validation.
