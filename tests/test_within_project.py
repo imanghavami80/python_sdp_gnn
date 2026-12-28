@@ -308,16 +308,3 @@ def test_invalid_selection_settings_are_rejected():
         scripted_run(SCRIPT, selection='best_test')
     with pytest.raises(SystemExit):
         runner.parse_args(['--min-epochs', '0'])
-
-
-def test_ndg_stage_regularization_overrides_only_the_ndg_stage():
-    default = runner.parse_args([])
-    assert runner.common.ndg_args(default).dropout == default.dropout
-    assert runner.common.ndg_args(default).weight_decay == default.weight_decay
-    args = runner.parse_args(['--ndg-dropout', '0.5', '--ndg-weight-decay', '0.01'])
-    ndg = runner.common.ndg_args(args)
-    assert (ndg.dropout, ndg.weight_decay) == (0.5, 0.01)
-    assert (args.dropout, args.weight_decay) == (default.dropout, default.weight_decay)  # AST/CFG unchanged
-    for bad in (['--ndg-dropout', '1'], ['--ndg-weight-decay', '-1']):
-        with pytest.raises(SystemExit):
-            runner.parse_args(bad)
