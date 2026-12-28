@@ -22,8 +22,7 @@ from thesis_project.training import upstream
 from thesis_project.training.ndg import binary_metrics, make_model, model_inputs
 from thesis_project.training import rf_hybrid
 from thesis_project.training.within_project import (
-    InsufficientClassSupport, apply_training_scaling, induced_subgraph, split_files, scale_from_training,
-    train_masked,
+    InsufficientClassSupport, split_files, scale_from_training, train_masked,
 )
 
 PROTOCOL = "within_project_transductive_grouped_holdout"
@@ -96,10 +95,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--views", default="ndg,metrics,ast,cfg",
                         help="Comma-separated views the fusion may use (ablation, gated baseline only); "
                              "left-out views are masked like a missing CFG.")
-    parser.add_argument("--inductive-ndg", action="store_true",
-                        help="Remove test classes and their edges from the NDG during training and model "
-                             "selection (NDG node inputs recomputed without them); add them back only for "
-                             "inference.")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -133,8 +128,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
-    if args.inductive_ndg and args.rf_feature:
-        parser.error("--inductive-ndg does not support --rf-feature")
     views = tuple(v.strip() for v in args.views.split(",") if v.strip())
     if not views or len(set(views)) != len(views) or set(views) - {"ndg", "metrics", "ast", "cfg"}:
         parser.error("--views must be a comma-separated subset of ndg,metrics,ast,cfg")
@@ -259,15 +252,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         {base.dataset_name: base}, ast, cfg, args.embedding_dim, [base.dataset_name],
         num_forward_relations=config.num_edge_types // 2,
     )[base.dataset_name]
-    training_graph = None
-    if args.inductive_ndg:
-        keep = np.sort(np.concatenate([split['train'], split['validation']]))
-        sub, position = induced_subgraph(graph, keep, config.num_edge_types // 2)
-        training_graph, preprocessing = scale_from_training(sub, position[split['train']])
-        graph = apply_training_scaling(graph, preprocessing)  # full graph, for inference only
-        preprocessing['inductive_ndg'] = True
-    else:
-        graph, preprocessing = scale_from_training(graph, split['train'])
+    graph, preprocessing = scale_from_training(graph, split['train'])
     rf_probability = None
     if args.rf_feature or args.rf_blend:
         rf_probability = rf_hybrid.rf_probabilities(base.metrics_x, base.y, np.asarray(split['train']),
@@ -284,22 +269,12 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     graph = replace(graph, y=hidden_y).to(device)
     common.set_seed(args.seed+2000)
     model = make_model(config, device)
-    if training_graph is None:
-        epoch, threshold, history = train_masked(
-            model, graph, split['train'], split['validation'], common.ndg_args(args))
-    else:  # the training graph holds no test class, feature or edge
-        epoch, threshold, history = train_masked(
-            model, training_graph.to(device), position[split['train']], position[split['validation']],
-            common.ndg_args(args))
+    epoch, threshold, history = train_masked(
+        model, graph, split['train'], split['validation'], common.ndg_args(args))
     model.eval()
     with torch.no_grad():
         embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
         probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
-        if training_graph is not None:
-            # Validation classes are scored on the graph without test classes, so nothing chosen on
-            # validation (the RF blend weight) depends on test classes.
-            seen = torch.sigmoid(model(**model_inputs(training_graph.to(device)))).cpu().numpy()
-            probabilities[split['validation']] = seen[position[split['validation']]]
     test, val = split['test'], split['validation']
     rf_alpha = None
     if args.rf_blend:

@@ -151,6 +151,10 @@ for all K as a sensitivity table. Done together with P3, with its winner.
 > inference. This is a second protocol to report next to the transductive
 > one, not a change to keep or reject.
 >
+> **Decision (2026-12-29):** the thesis uses the transductive protocol only;
+> the `--inductive-ndg` option was removed (code in commit 16dc05c). The
+> results below are kept as a record.
+>
 > **Results (2026-12-29),** dev seeds, F1 / MCC / PR AUC, runs in
 > `outputs/promise/v2/r5/` (defaults reproduced P2 exactly):
 >

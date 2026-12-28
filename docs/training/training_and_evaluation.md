@@ -227,27 +227,12 @@ stores it, so the saved model plus the RF column reproduce the predictions.
 | --- | --- | --- | --- |
 | AST / CFG encoders | graphs and labels (training) | graphs and labels (epoch choice) | graphs only, encoded after training |
 | Metrics scaling, RF | metrics and labels | – | – |
-| NDG/fusion (default, transductive) | features, edges, labels | features, edges, labels (checkpoint choice) | features and edges, **no labels** |
-| NDG/fusion (`--inductive-ndg`) | features, edges, labels | features, edges, labels | **nothing** until inference |
+| NDG/fusion (transductive) | features, edges, labels | features, edges, labels (checkpoint choice) | features and edges, **no labels** |
 | RF blend weight | – | labels | – |
 
 Test labels are replaced by NaN before any training code and are read only to
 score the final predictions; tests check that flipping them changes no
 prediction.
-
-## Inductive NDG
-
-`--inductive-ndg` removes the test classes and every edge that touches them
-from the NDG during training and model selection; the NDG node inputs
-(dependency counts) are recomputed on that smaller graph, and scaling uses its
-training classes. Validation classes are scored on that graph too, so the RF
-blend weight does not depend on test classes either. After selection, the test
-classes and their edges are added back and the model scores them on the full
-graph. This estimates prediction for classes that were not known while the
-model was trained. Tests check that changing anything about the test classes
-(labels, metrics, views, edges) leaves the trained weights unchanged. The
-saved `ndg.pt` holds the full-graph inputs, so it replays the test
-predictions.
 
 ## View ablation
 
