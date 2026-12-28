@@ -102,6 +102,16 @@ The hypothesis is that **groups of similar classes benefit from similar ways of
 combining the views**, for example that dependency information matters more for
 highly connected classes and syntax for complex standalone ones.
 
+### 3.4 Blending with a metrics Random Forest
+
+On these small projects, a Random Forest on the 20 metrics is a strong model.
+The final probability is therefore a blend of the network's probability with the
+probability of a Random Forest trained on the same training classes:
+`(1 − α)·p_GNN + α·p_RF`. The weight α comes from {0, 0.25, 0.5, 0.75} and is
+chosen on the validation classes. The class is predicted defective if the blended
+probability is at least 0.5. The network itself (all four views and the fusion)
+is unchanged.
+
 ## 4. Research questions
 
 1. Does combining AST, CFG, NDG and metrics with separate GNNs and late fusion
@@ -125,6 +135,16 @@ highly connected classes and syntax for complex standalone ones.
   - *Cluster fusion:* the proposed cluster-specific fusion.
   - *Uniform control:* the same experts mixed equally, without clusters. It
     separates the effect of clustering from the effect of having more parameters.
+  - *Classic baselines* on the 20 metrics, with the same splits: Random Forest,
+    XGBoost, Logistic Regression, Gaussian Naive Bayes, and an RBF SVM.
+- **Protocol:** transductive. Within a project, the dependency graph contains
+  all classes, including unlabeled test classes (their features and edges, never
+  their labels). The AST and CFG encoders are trained on training classes only.
+- **Ablation:** each view alone, all views minus one, the network with and
+  without the Random Forest blend, and the three fusions (shared, cluster,
+  uniform).
+- **Statistical tests:** Wilcoxon signed-rank tests over the (seed, project)
+  pairs with Holm correction, and Cliff's delta effect sizes.
 - **Metrics:** F1 and MCC (main), PR AUC, ROC AUC, precision, recall, Brier score,
   averaged equally over the six projects.
 - **Robustness:** results change noticeably from one random split to another, so
@@ -138,19 +158,52 @@ On the five final seeds (mean over seeds):
 
 | Model | F1 | MCC | PR AUC | ROC AUC |
 | --- | ---: | ---: | ---: | ---: |
-| Baseline (shared fusion) | 0.646 | 0.380 | 0.691 | 0.778 |
-| Cluster fusion | 0.647 | 0.383 | 0.689 | 0.777 |
-| Uniform control | 0.646 | 0.381 | 0.689 | 0.776 |
+| **Four-view GNN, shared fusion + RF blend** | **0.672** | **0.451** | **0.741** | **0.815** |
+| Four-view GNN, cluster fusion + RF blend | 0.669 | 0.443 | 0.738 | 0.815 |
+| Four-view GNN, uniform control + RF blend | 0.667 | 0.440 | 0.736 | 0.812 |
+| Random Forest | 0.646 | 0.428 | 0.722 | 0.802 |
+| XGBoost | 0.641 | 0.410 | 0.711 | 0.793 |
+| Logistic Regression | 0.630 | 0.369 | 0.678 | 0.765 |
+| Naive Bayes | 0.614 | 0.355 | 0.656 | 0.740 |
+| SVM | 0.571 | 0.346 | 0.678 | 0.769 |
 
-- The four-view model with separate GNNs and late fusion is a working defect
-  predictor (F1 ≈ 0.65, ROC AUC ≈ 0.78).
-- Cluster fusion performs **on par** with the shared fusion: slightly higher F1
-  and MCC, slightly lower AUC, all well within the variation between seeds.
-- An earlier single-seed experiment suggested a larger gain (F1 0.672 → 0.696),
-  which did not hold across seeds. Evaluating on several seeds was therefore essential.
-- Changing how training stops (averaging weights over steps and not stopping too
-  early) improved both models by about 2.5 F1 points; it mattered more than the
-  fusion design.
+- **RQ1:** the four-view model beats all five classic baselines on every main
+  metric. The gaps to XGBoost, Logistic Regression, Naive Bayes and SVM are
+  significant. Against the Random Forest the gap is significant on PR AUC, but
+  not on F1 or MCC.
+- **Every view contributes, and together they are best.** Each view alone is
+  weaker than the four together (F1 0.60–0.64 vs 0.66 without the blend).
+  Removing the dependency graph or the AST costs the most. The CFG adds little
+  on the final seeds.
+- **The Random Forest blend adds about 1.5 F1 points.** Without it, the network
+  alone (F1 0.657) is still above the Random Forest (0.646).
+- **RQ2:** cluster fusion does **not** improve on the shared fusion. It is level
+  with it: F1 0.657 vs 0.657 without the blend, 0.669 vs 0.672 with it; neither
+  difference is significant.
+- **RQ3:** the clusters themselves matter. With the same experts, routing by
+  cluster beats equal mixing on every seed (without the blend: F1 +0.014,
+  MCC +0.021, p ≈ 0.005), and equal mixing is worse than one shared gate.
+  Routing by clusters recovers the quality of the shared gate, but does not
+  exceed it.
+- **Why clustering does not add more** (measured, not assumed):
+  - The shared gate already chooses view weights per class, which is what
+    clustering was meant to add.
+  - Classes with similar embeddings only partly need similar view mixes:
+    embedding clusters explain about 21 % of the variation in view weights,
+    against 73 % for clusters formed on the weights themselves.
+  - The network nearly memorizes its training classes, so any extra
+    cluster-specific part trained on them gets almost no useful signal. The
+    validation sets (45–150 classes per project) are too small to train it
+    instead.
+
+  About 20 other ways of using clustering were tested; none beat the shared
+  fusion. They include clusters as features, community detection on the
+  dependency graph, cluster losses, two-stage experts, pooled training over all
+  projects, and K from 1 to 6.
+- Evaluating on several seeds was essential: an early single-seed gain for
+  clustering (F1 0.672 → 0.696) did not hold on other seeds.
+- **Classes without a CFG** (about 10 %) are handled well by the masked fusion.
+  The Random Forest is weaker on them, so the blend lowers their F1.
 
 ## 7. Contributions
 
@@ -161,13 +214,24 @@ On the five final seeds (mean over seeds):
    experts with soft membership and online centres), instead of as extra input
    features.
 3. A careful evaluation protocol: grouped splits, hidden test labels, a control
-   model for the clustering effect, and separate development and final seeds.
+   model for the clustering effect, separate development and final seeds,
+   classic baselines on the same splits, a full ablation, and paired
+   statistical tests.
+4. A measured, negative-but-informative result on clustering: the clusters
+   carry information, but on these projects cluster-specific fusion cannot beat
+   a per-class attention gate. Three reasons are measured.
 
 ## 8. Limitations and future work
 
-- The clustering gain is not yet reliable; better ways to let the cluster
-  experts specialize (for example longer training or a different stopping rule)
-  are a natural next step.
+- Cluster fusion is level with, not better than, the shared fusion. Clustering
+  may help more with larger projects or in cross-project prediction, where
+  classes are more varied.
+- The Random Forest blend contributes a large part of the final probability.
+  The network alone is better than the Random Forest, but its F1 advantage is
+  small.
+- No comparison yet with published state-of-the-art deep models. Comparing on
+  the same versions needs the cross-version setting (train on the previous
+  release) used in those papers.
 - Only six Java projects and within-project prediction are studied; predicting
   defects for a new project (cross-project) is future work.
 - Dependency graphs are static: reflection and runtime dispatch are not captured.

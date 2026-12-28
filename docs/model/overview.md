@@ -26,7 +26,14 @@ PROMISE metrics ----------> Metrics projection ----------------+          |
                                                  concatenate weighted view slots
                                                                         |
                                                        shared projection -> defect logit
+                                                                        |
+            blend with a training-only metrics Random Forest (weight chosen on validation)
+                                                                        |
+                                                         threshold 0.5 -> defective / clean
 ```
+
+The blend is applied after training and does not change the network. Details are
+in [training and evaluation](../training/training_and_evaluation.md#random-forest-hybrid).
 
 ## NDG node initialization
 

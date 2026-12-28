@@ -248,6 +248,15 @@ example `--views ndg,metrics` or `--views cfg`. Left-out views are masked the
 same way as a missing CFG, so they get weight zero and cannot change any
 prediction. The default is all four views.
 
+The clustering ablation compares the three fusions on the same seeds and
+encoders: `baseline` (one shared gate), `cluster` (cluster-routed experts) and
+`cluster_uniform` (the same experts with equal routes, no clusters). Each is
+scored with and without the RF blend. The network's own probability can come
+from a `--no-rf-blend` run. It can also be recovered from a blended run as
+`(probability - a * rf_probability) / (1 - a)`, using `rf_blend_weight` from
+`metrics.csv`. The network is trained the same way with or without the blend,
+so both routes give the same scores.
+
 ## Analyses of finished runs
 
 [scripts/view_analysis.py](../../scripts/view_analysis.py) reads saved
