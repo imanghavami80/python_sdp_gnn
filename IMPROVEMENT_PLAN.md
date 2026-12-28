@@ -333,6 +333,17 @@ move before the checkpoint is chosen, so clustering adds nothing measurable.
 **Cost:** small to medium; the fine-tuning stage is short, and it reuses P0
 encoders.
 
+### P6a. Regularize the NDG/fusion stage (pulled forward from P6)
+
+**Problem (found in P3):** the trained baseline nearly memorizes its training
+classes (class-balanced loss 0.074 on training vs 1.33 on validation classes).
+**Change:** NDG/fusion-stage-only options `--ndg-dropout` and
+`--ndg-weight-decay` (AST/CFG encoders unchanged, so P0 encoders are reused).
+Defaults today: dropout 0.2, weight decay 1e-4.
+**Candidates, fixed before running:** (A) weight decay 1e-2; (B) dropout 0.5;
+(C) both. **Pick:** best mean development F1 that passes the shared keep rule
+for both models (RF blend on, compared with P2).
+
 ### P4. Train on all six projects together, cluster across projects
 
 **Problem:** each expert learns from only about 50–150 classes of one project.

@@ -136,6 +136,12 @@ def cfg_args(args: argparse.Namespace) -> SimpleNamespace:
     )
 
 
+def ndg_setting(args: argparse.Namespace, name: str):
+    """NDG/fusion-stage value: ``--ndg-<name>`` when given, else the shared ``--<name>``."""
+    value = getattr(args, f'ndg_{name}', None)
+    return getattr(args, name) if value is None else value
+
+
 def ndg_args(args: argparse.Namespace) -> SimpleNamespace:
     return SimpleNamespace(
         seed=args.seed,
@@ -143,8 +149,8 @@ def ndg_args(args: argparse.Namespace) -> SimpleNamespace:
         patience=args.patience,
         min_delta=args.min_delta,
         lr=args.lr,
-        weight_decay=args.weight_decay,
-        dropout=args.dropout,
+        weight_decay=ndg_setting(args, 'weight_decay'),
+        dropout=ndg_setting(args, 'dropout'),
         selection=args.selection,
         min_epochs=args.min_epochs,
         threshold=args.threshold,

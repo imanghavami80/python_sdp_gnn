@@ -61,6 +61,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--heads", type=int, default=4)
     parser.add_argument("--dropout", type=float, default=0.2)
     parser.add_argument("--attention-dropout", type=float, default=0.15)
+    parser.add_argument("--ndg-dropout", type=float, default=None,
+                        help="Dropout of the NDG/fusion stage only (default: --dropout). AST/CFG keep --dropout.")
+    parser.add_argument("--ndg-weight-decay", type=float, default=None,
+                        help="AdamW weight decay of the NDG/fusion stage only (default: --weight-decay).")
     parser.add_argument("--fusion", choices=["gated", "cluster"], default="gated",
                         help="Ordinary attention or online-cluster-routed fusion experts.")
     parser.add_argument("--fusion-clusters", type=int, default=3)
@@ -112,8 +116,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("Dimensions, layer counts and heads must be positive")
     if args.hidden_dim % args.heads:
         parser.error("Hidden dimension must be divisible by heads")
-    for name in ("dropout", "attention_dropout"):
-        if not 0 <= getattr(args, name) < 1:
+    if args.ndg_weight_decay is not None and (not np.isfinite(args.ndg_weight_decay) or args.ndg_weight_decay < 0):
+        parser.error("--ndg-weight-decay must be finite and nonnegative")
+    for name in ("dropout", "attention_dropout", "ndg_dropout"):
+        if getattr(args, name) is not None and not 0 <= getattr(args, name) < 1:
             parser.error(f"{name} must be in [0, 1)")
     if args.num_workers < 0:
         parser.error("Number of workers must be nonnegative")
@@ -396,7 +402,7 @@ def main():
                               num_edge_types=2*len(ndg_vocab), ndg_node_dim=len(args.ndg_node_feature_names),
                               hidden_dim=args.hidden_dim,
                               output_dim=args.embedding_dim, num_layers=args.ndg_layers, heads=args.heads,
-                              dropout=args.dropout, attention_dropout=args.attention_dropout,
+                              dropout=common.ndg_setting(args, 'dropout'), attention_dropout=args.attention_dropout,
                               fusion_method=args.fusion, fusion_clusters=args.fusion_clusters,
                               fusion_temperature=args.fusion_temperature,
                               fusion_momentum=args.fusion_momentum, fusion_routing=args.fusion_routing,
