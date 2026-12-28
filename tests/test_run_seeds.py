@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -59,3 +60,23 @@ def test_runner_options_before_double_dash_are_not_forwarded():
     assert str(args.reuse_upstream_root) == "y" and args.seeds == [1]
     assert args.extra == ["--threshold", "fixed"]
     assert run_seeds.parse_args(["run", "--root", "x"]).extra == []
+
+
+def test_statistical_helpers():
+    assert run_seeds.cliffs_delta([3, 4, 5], [0, 1, 2]) == 1.0
+    assert run_seeds.cliffs_delta([1, 2], [1, 2]) == 0.0
+    assert run_seeds.delta_magnitude(0.1) == 'negligible' and run_seeds.delta_magnitude(-0.5) == 'large'
+    assert run_seeds.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+
+
+def test_paired_tests_orientation_and_holm():
+    rng = np.random.default_rng(0)
+    projects = [f'p{i}' for i in range(6)]
+    def group(shift):
+        return {s: pd.DataFrame(dict(project=projects, f1=rng.random(6)*0.01 + .5 + shift, mcc=.3 + shift,
+                                     pr_auc=.6, roc_auc=.7, brier_score=.2 - shift)) for s in (1, 2, 3)}
+    groups = {'ref': group(0.), 'better': group(0.1), 'same': group(0.)}
+    tests = run_seeds.paired_tests(groups, 'ref', [1, 2, 3])
+    assert tests['better']['f1']['cliffs_delta'] == 1.0 and tests['better']['f1']['wilcoxon_p_holm'] < 0.01
+    assert tests['better']['brier_score']['cliffs_delta'] == 1.0  # lower Brier counts as better
+    assert tests['same']['pr_auc']['wilcoxon_p'] == 1.0 and tests['same']['pr_auc']['magnitude'] == 'negligible'

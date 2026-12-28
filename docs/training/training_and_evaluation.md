@@ -172,6 +172,13 @@ reference, per-seed and per-project F1) and `summary.json`. Finished runs are
 skipped, so an interrupted batch can be resumed. The summary
 checks that both groups used identical split files for every seed.
 
+With `--reference`, the summary also tests every other group against the
+reference over matched (seed, project) pairs: a two-sided Wilcoxon
+signed-rank test (p-values Holm-adjusted per metric across groups) and
+Cliff's delta with the Romano et al. (2006) magnitudes (negligible < 0.147 ≤
+small < 0.33 ≤ medium < 0.474 ≤ large). A positive delta favours the group;
+for the Brier score lower counts as better.
+
 `--reuse-upstream-root <experiment>` loads each seed's selected AST/CFG encoders
 from `<experiment>/baseline/seed_<seed>` instead of retraining them. Use it only
 when a change does not touch the AST/CFG stages. Results are then identical to

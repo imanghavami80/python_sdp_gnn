@@ -39,7 +39,7 @@ Starting point (final seeds, mean over 5 seeds × 6 projects):
 
 ## Order of work
 
-Done: P0, P1 (minimum 50 epochs), P2 (RF blend), R1, R2, R3, R6, R5; rejected: P3, P3-v2, P6a, P4. Current development-seed
+Done: P0, P1 (minimum 50 epochs), P2 (RF blend), R1, R2, R3, R6, R5; P8; rejected: P3, P3-v2, P6a, P4. Current development-seed
 reference: baseline F1 0.6885 / MCC 0.4737, cluster 0.6882 / 0.4759.
 
 Next, in this order (the R items answer an external reviewer's comments):
@@ -474,6 +474,13 @@ preparation pipeline for six more versions.
 **Cost:** high. Do it after the model is settled.
 
 ### P8. Statistical tests for the thesis
+
+> **Status: done (2026-12-29).** `run_seeds.py summarize --reference X` adds
+> Wilcoxon signed-rank tests over (seed, project) pairs, Holm-adjusted per
+> metric, and Cliff's delta with magnitudes. Dev-seed check against the
+> baseline: cluster ≈ baseline on every metric (p ≥ 0.40, negligible); RF,
+> XGBoost and LR are significantly worse on F1 (p 0.03 / 0.02 / 0.0001,
+> small effects) and on PR/ROC AUC (p ≤ 0.001).
 
 Wilcoxon signed-rank tests over the seed × project pairs, with Cliff's delta
 effect sizes, comparing cluster fusion, the baseline, the uniform control,

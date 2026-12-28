@@ -109,6 +109,68 @@ def seed_macro(project_metrics: pd.DataFrame) -> dict[str, float]:
     return {metric: float(pd.to_numeric(project_metrics[metric]).mean()) for metric in METRICS}
 
 
+TEST_METRICS = ("f1", "mcc", "pr_auc", "roc_auc", "brier_score")
+LOWER_IS_BETTER = {"brier_score"}
+
+
+def cliffs_delta(better: np.ndarray, worse: np.ndarray) -> float:
+    """P(x > y) - P(x < y) over all pairs; positive favours ``better``."""
+    x, y = np.asarray(better, dtype=float)[:, None], np.asarray(worse, dtype=float)[None, :]
+    return float(np.mean(x > y) - np.mean(x < y))
+
+
+def delta_magnitude(delta: float) -> str:
+    """Romano et al. (2006) thresholds."""
+    d = abs(delta)
+    return "negligible" if d < 0.147 else "small" if d < 0.33 else "medium" if d < 0.474 else "large"
+
+
+def holm(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni adjusted p-values (same order as given)."""
+    order = np.argsort(p_values)
+    adjusted, running = np.empty(len(p_values)), 0.0
+    for rank, index in enumerate(order):
+        running = max(running, min(1.0, (len(p_values) - rank) * p_values[index]))
+        adjusted[index] = running
+    return adjusted.tolist()
+
+
+def paired_tests(groups, reference: str, seeds: list[int]) -> dict:
+    """Wilcoxon signed-rank tests and Cliff's delta over matched (seed, project) pairs.
+
+    Each project of each seed is one pair (same split for both models). p-values
+    are Holm-adjusted per metric across the compared groups. Cliff's delta is
+    oriented so that a positive value favours the group over the reference
+    (for the Brier score, lower is better).
+    """
+    from scipy.stats import wilcoxon
+
+    def values(label, metric):
+        frame = pd.concat([groups[label][s].assign(seed=s) for s in seeds])
+        return frame.set_index(["seed", "project"])[metric].astype(float).sort_index()
+
+    result = {label: {} for label in groups if label != reference}
+    for metric in TEST_METRICS:
+        ref = values(reference, metric)
+        raw = {}
+        for label in result:
+            other = values(label, metric).reindex(ref.index)
+            sign = -1.0 if metric in LOWER_IS_BETTER else 1.0
+            diffs = sign * (other.to_numpy() - ref.to_numpy())
+            try:
+                p_value = float(wilcoxon(diffs).pvalue) if np.any(diffs != 0) else 1.0
+            except ValueError:
+                p_value = 1.0
+            delta = cliffs_delta(sign * other.to_numpy(), sign * ref.to_numpy())
+            raw[label] = p_value
+            result[label][metric] = dict(pairs=int(len(diffs)), pairs_better=int((diffs > 0).sum()),
+                                         pairs_worse=int((diffs < 0).sum()), wilcoxon_p=p_value,
+                                         cliffs_delta=delta, magnitude=delta_magnitude(delta))
+        for label, adjusted in zip(raw, holm(list(raw.values()))):
+            result[label][metric]["wilcoxon_p_holm"] = adjusted
+    return result
+
+
 def summarize_groups(groups: dict[str, dict[int, pd.DataFrame]], reference: str | None) -> dict:
     seeds = sorted(set.intersection(*(set(runs) for runs in groups.values()))) if groups else []
     missing = {label: sorted(set().union(*(set(r) for r in groups.values())) - set(runs))
@@ -152,6 +214,8 @@ def summarize_groups(groups: dict[str, dict[int, pd.DataFrame]], reference: str 
                                       seeds_better=int(better.sum()), seeds_worse=int(worse.sum()),
                                       per_seed={str(s): float(d) for s, d in zip(seeds, diffs)})
             summary["paired_vs_reference"][label] = result
+        if seeds and len(groups) > 1:
+            summary["statistical_tests"] = paired_tests(groups, reference, seeds)
     return summary
 
 
@@ -183,6 +247,19 @@ def markdown(summary: dict, title: str) -> str:
                 if row["mean_difference"] is not None:
                     lines.append(f"| {label} | {metric} | {row['mean_difference']:+.4f} | "
                                  f"{row['seeds_better']} / {row['seeds_worse']} |")
+    if summary.get("statistical_tests"):
+        reference = summary["reference"]
+        lines += ["", f"## Statistical tests against `{reference}`", "",
+                  "Wilcoxon signed-rank test over matched (seed, project) pairs; p-values Holm-adjusted per "
+                  "metric across groups. Cliff's delta > 0 favours the group (Brier: lower is better); "
+                  "magnitude by Romano et al. (2006).", "",
+                  "| Group | Metric | Pairs better / worse | p (Holm) | Cliff's delta |",
+                  "| --- | --- | ---: | ---: | ---: |"]
+        for label, result in summary["statistical_tests"].items():
+            for metric in TEST_METRICS:
+                row = result[metric]
+                lines.append(f"| {label} | {metric} | {row['pairs_better']} / {row['pairs_worse']} | "
+                             f"{row['wilcoxon_p_holm']:.4f} | {row['cliffs_delta']:+.3f} ({row['magnitude']}) |")
     lines += ["", "## Macro F1 per seed", "", "| Seed | " + " | ".join(labels) + " |",
               "| --- |" + " ---: |" * len(labels)]
     for seed in summary["seeds"]:
