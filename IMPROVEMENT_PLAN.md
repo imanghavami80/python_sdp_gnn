@@ -335,6 +335,21 @@ encoders.
 
 ### P6a. Regularize the NDG/fusion stage (pulled forward from P6)
 
+> **Status: run (2026-12-29), all rejected.** Runs in `outputs/promise/v2/p6a/`
+> (P0 encoders reused; defaults reproduced P2 exactly).
+>
+> | Dev seeds, F1 / MCC | Baseline | Cluster |
+> | --- | ---: | ---: |
+> | P2 (dropout 0.2, weight decay 1e-4) | 0.6885 / 0.4737 | 0.6882 / 0.4759 |
+> | (A) weight decay 1e-2 | 0.6882 / 0.4732 | 0.6893 / 0.4763 |
+> | (B) dropout 0.5 | 0.6792 / 0.4622 | 0.6741 / 0.4533 |
+> | (C) both | 0.6792 / 0.4622 | 0.6741 / 0.4533 |
+>
+> (A) changes almost nothing: AdamW's decoupled decay is lr × 1e-2 = 1e-5 per
+> step. (B) narrows the gap (selected-epoch validation loss 1.44 → 1.13) but
+> lowers F1 and MCC for both models, and the cluster model more. The
+> overfitting gap is not what limits the scores.
+
 **Problem (found in P3):** the trained baseline nearly memorizes its training
 classes (class-balanced loss 0.074 on training vs 1.33 on validation classes).
 **Change:** NDG/fusion-stage-only options `--ndg-dropout` and
