@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from types import SimpleNamespace
 import json
 import os
 import time
@@ -95,6 +96,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--views", default="ndg,metrics,ast,cfg",
                         help="Comma-separated views the fusion may use (ablation, gated baseline only); "
                              "left-out views are masked like a missing CFG.")
+    parser.add_argument("--pooled", action="store_true",
+                        help="Train one model on the training classes of all selected projects together "
+                             "(same per-project splits; each project is still scored on its own test classes).")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
     args = parser.parse_args(argv)
     if min(args.upstream_epochs, args.ndg_epochs, args.patience, args.ast_batch_size, args.cfg_batch_size) <= 0:
@@ -128,6 +132,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.fusion == 'gated' and (args.fusion_clusters != 3 or args.fusion_temperature != .2
                                   or args.fusion_momentum != .8 or args.fusion_routing != 'cluster'):
         parser.error("Cluster routing options require --fusion cluster")
+    if args.pooled and args.rf_feature:
+        parser.error("--pooled does not support --rf-feature")
     views = tuple(v.strip() for v in args.views.split(",") if v.strip())
     if not views or len(set(views)) != len(views) or set(views) - {"ndg", "metrics", "ast", "cfg"}:
         parser.error("--views must be a comma-separated subset of ndg,metrics,ast,cfg")
@@ -315,6 +321,146 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     return row, predictions
 
 
+def split_frame(base, split):
+    rows = []
+    for part, indices in split.items():
+        for i in indices:
+            rows.append(dict(dataset_name=base.dataset_name, name=base.names[i], source_path=base.source_paths[i],
+                             node_index=int(i), split=part, label=int(base.y[i])))
+    return pd.DataFrame(rows)
+
+
+def pooled_upstream_indices(data, projects, splits):
+    """Concatenate each project's aligned upstream rows; parts are offset into the joint index."""
+    frames, parts, offset = [], {k: [] for k in ('train', 'validation', 'test')}, 0
+    for name, base in projects.items():
+        index, local = upstream_indices(data, base, splits[name])
+        frames.append(index)
+        for key in parts:
+            parts[key].append(local[key] + offset)
+        offset += len(index)
+    return (pd.concat(frames, ignore_index=True),
+            {k: np.concatenate(v).astype(int) for k, v in parts.items()})
+
+
+def union_graph(graphs):
+    """Disjoint union of project graphs (no edges between projects)."""
+    offsets = np.cumsum([0] + [g.num_nodes for g in graphs])[:-1]
+    cat = lambda field: torch.cat([getattr(g, field) for g in graphs])  # noqa: E731
+    return replace(graphs[0], dataset_name='pooled',
+                   names=[n for g in graphs for n in g.names],
+                   source_paths=[p for g in graphs for p in g.source_paths],
+                   metrics_x=cat('metrics_x'), ast_x=cat('ast_x'), cfg_x=cat('cfg_x'),
+                   view_mask=cat('view_mask'), y=cat('y'), edge_type=cat('edge_type'),
+                   ndg_node_x=cat('ndg_node_x'),
+                   edge_index=torch.cat([g.edge_index + int(o) for g, o in zip(graphs, offsets, strict=True)], dim=1)
+                   ), offsets
+
+
+def run_pooled(projects, splits, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_features,
+               config, args, device, output):
+    """P4: one AST encoder, one CFG encoder and one NDG/fusion model for all projects.
+
+    Splits are the per-project splits; metrics and NDG node inputs are scaled
+    per project from that project's training classes; the RF blend stays per
+    project. Test labels are hidden in every project before any training code.
+    """
+    started = time.perf_counter()
+    if config.fusion_method != args.fusion:
+        raise ValueError('Model configuration and fusion experiment mode disagree')
+    ai, ap = pooled_upstream_indices(ast_data, projects, splits)
+    ci, cp = pooled_upstream_indices(cfg_data, projects, splits)
+    for name, base in projects.items():
+        directory = output/'projects'/name
+        directory.mkdir(parents=True, exist_ok=True)
+        split_frame(base, splits[name]).to_csv(directory/'split.csv', index=False)
+    reuse_from = None
+    if args.reuse_upstream is not None:
+        reuse_from = common.resolve_path(args.reuse_upstream)
+        for name in projects:
+            if ((reuse_from/'projects'/name/'split.csv').read_bytes()
+                    != (output/'projects'/name/'split.csv').read_bytes()):
+                raise ValueError(f'Reused upstream run has a different split for {name}: {reuse_from}')
+    common.set_seed(args.seed)
+    ast, ast_checkpoint, ah = train_upstream('ast', ai, ap, ast_vocab, [], args, device, reuse_from)
+    common.set_seed(args.seed+1000)
+    cfg, cfg_checkpoint, ch = train_upstream('cfg', ci, cp, cfg_vocabs, cfg_features, args, device, reuse_from)
+    assembled = common.assemble_ndgs(projects, ast, cfg, args.embedding_dim, list(projects),
+                                     num_forward_relations=config.num_edge_types // 2)
+    graphs, preprocessing, rf, global_split = [], {}, {}, {k: [] for k in ('train', 'validation', 'test')}
+    offset = 0
+    for name, base in projects.items():
+        split = splits[name]
+        graph, preprocessing[name] = scale_from_training(assembled[name], split['train'])
+        if args.rf_blend:
+            rf[name] = rf_hybrid.rf_probabilities(base.metrics_x, base.y, np.asarray(split['train']),
+                                                  np.asarray(base.source_paths), args.seed+3000)
+        hidden_y = graph.y.clone()
+        hidden_y[split['test']] = float('nan')
+        graphs.append(replace(graph, y=hidden_y))
+        for key in global_split:
+            global_split[key].append(np.asarray(split[key]) + offset)
+        offset += graph.num_nodes
+    global_split = {k: np.concatenate(v).astype(int) for k, v in global_split.items()}
+    graph, offsets = union_graph(graphs)
+    graph = graph.to(device)
+    common.set_seed(args.seed+2000)
+    model = make_model(config, device)
+    epoch, threshold, history = train_masked(
+        model, graph, global_split['train'], global_split['validation'], common.ndg_args(args))
+    model.eval()
+    with torch.no_grad():
+        embeddings, view_info = model.encoder(**model_inputs(graph), return_attention=True)
+        all_probabilities = torch.sigmoid(model.classifier(embeddings).view(-1)).cpu().numpy()
+    names = [f'{n}::{c}' for n, b in projects.items() for c in b.names]
+    cluster_summary = save_cluster_outputs(model, graph, SimpleNamespace(names=names), global_split,
+                                           view_info, epoch, output)
+    selected = dict(ast=ast_checkpoint['selected_epochs'], cfg=cfg_checkpoint['selected_epochs'], ndg=epoch)
+    pd.concat([history_frame(stage, h, selected[stage]) for stage, h in
+               [('ast', ah), ('cfg', ch), ('ndg', history)]], ignore_index=True).reindex(
+        columns=HISTORY_COLUMNS).to_csv(output/'history.csv', index=False)
+    checkpoints = output/'checkpoints'
+    checkpoints.mkdir(exist_ok=True)
+    for name, checkpoint in [('ast', ast_checkpoint), ('cfg', cfg_checkpoint)]:
+        torch.save(checkpoint, checkpoints/f'{name}.pt')
+    rows, blend = [], {}
+    for (name, base), start in zip(projects.items(), offsets, strict=True):
+        split = splits[name]
+        probabilities = all_probabilities[int(start):int(start)+len(base.names)].copy()
+        test, val = split['test'], split['validation']
+        rf_alpha = None
+        if args.rf_blend:
+            rf_alpha = rf_hybrid.choose_blend_weight(base.y[val], probabilities[val], rf[name][val])
+            probabilities = (1-rf_alpha)*probabilities + rf_alpha*rf[name]
+            blend[name] = rf_alpha
+        order = np.concatenate([val, test])
+        predictions = pd.DataFrame(dict(name=np.array(base.names)[order],
+                                        split=['validation'] * len(val) + ['test'] * len(test),
+                                        label=base.y[order].astype(int), probability=probabilities[order],
+                                        prediction=(probabilities[order] >= threshold).astype(int)))
+        if args.rf_blend:
+            predictions['rf_probability'] = rf[name][order]
+        predictions.to_csv(output/'projects'/name/'predictions.csv', index=False)
+        metrics = binary_metrics(base.y[test], probabilities[test], threshold)
+        row = dict(project=name, train=len(split['train']), validation=len(val), test=len(test),
+                   test_defective=int(base.y[test].sum()), threshold=threshold,
+                   **{metric: metrics[metric] for metric in METRIC_COLUMNS},
+                   ast_epoch=selected['ast'], cfg_epoch=selected['cfg'], ndg_epoch=epoch,
+                   seconds=round((time.perf_counter()-started)/len(projects), 1))
+        if args.rf_blend:
+            row['rf_blend_weight'] = rf_alpha
+        rows.append(row)
+        print(f'project={name} status=finished f1={row["f1"]:.4f}', flush=True)
+    torch.save(dict(protocol=PROTOCOL, pooled=True, encoder_config=asdict(config),
+                    model_state_dict=model.cpu().state_dict(), selected_epochs=epoch, decision_threshold=threshold,
+                    preprocessing=preprocessing, ndg_node_feature_names=args.ndg_node_feature_names,
+                    fusion=cluster_summary, node_names=names, project_offsets=dict(zip(projects, map(int, offsets))),
+                    split={k: v.tolist() for k, v in global_split.items()},
+                    model_inputs={k: v.detach().cpu() for k, v in model_inputs(graph).items()},
+                    rf_blend_weight=blend or None, refit_after_selection=False), checkpoints/'ndg.pt')
+    return rows
+
+
 HISTORY_COLUMNS = ['stage', 'epoch', 'train_loss', 'validation_loss', 'selection_score', 'selected']
 METRIC_COLUMNS = ['f1', 'mcc', 'precision', 'recall', 'accuracy', 'balanced_accuracy', 'g_mean',
                   'roc_auc', 'pr_auc', 'brier_score']
@@ -422,6 +568,15 @@ def main():
                          'run_manifest.json; no models were trained.')
     if args.preflight_only:
         print(f'preflight=finished eligible={len(splits)} ineligible={len(skipped)} report={output / "run_manifest.json"}', flush=True)
+        return
+    if args.pooled:
+        eligible = [name for name in selected if name in splits]
+        print(f'pooled projects={",".join(eligible)} protocol={PROTOCOL} status=started', flush=True)
+        rows = run_pooled({n: projects[n] for n in eligible}, {n: splits[n] for n in eligible}, ast, ast_vocab,
+                          cfg, (nv,sv,iv,ev), cfg_features, config, args, device, output)
+        pd.DataFrame(rows).to_csv(output/'metrics.csv', index=False)
+        write_summary(output, pd.DataFrame(rows), args, skipped, started_at, time.perf_counter()-started)
+        print(f'completed={len(rows)} skipped={len(skipped)} summary={output / "summary.md"}', flush=True)
         return
     rows = []
     for name in selected:

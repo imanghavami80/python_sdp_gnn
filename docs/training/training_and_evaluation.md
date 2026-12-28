@@ -221,6 +221,19 @@ With either option, `predictions.csv` gains an `rf_probability` column; with
 `--rf-blend`, `metrics.csv` gains `rf_blend_weight` and `checkpoints/ndg.pt`
 stores it, so the saved model plus the RF column reproduce the predictions.
 
+## Pooled training
+
+`--pooled` trains one model for all selected projects instead of one per
+project. The per-project splits and test sets do not change. One AST encoder
+and one CFG encoder are trained on all projects' training classes; the
+NDG/fusion model is trained on the disjoint union of the project graphs (no
+edges between projects) and selected on the pooled validation loss. Metrics and
+NDG node inputs are scaled per project, and the RF blend weight is chosen per
+project. Each project is scored on its own test classes, so the run folder has
+the usual `projects/<project>/{split.csv, predictions.csv}` and `metrics.csv`;
+`history.csv`, `checkpoints/` and the cluster files are written once, at the
+run's top level. With one project it reproduces the per-project run exactly.
+
 ## View ablation
 
 `--views` (gated baseline only) lists the views the fusion may use, for

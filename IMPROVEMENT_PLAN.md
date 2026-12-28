@@ -361,6 +361,19 @@ for both models (RF blend on, compared with P2).
 
 ### P4. Train on all six projects together, cluster across projects
 
+> **Design fixed before running (2026-12-29):** `--pooled`. Same per-project
+> splits and test sets. One AST encoder and one CFG encoder are trained on the
+> training classes of all six projects (validation of all six selects their
+> epoch); one NDG/fusion model is trained on the disjoint union of the six
+> NDGs (no edges between projects), selected on the pooled validation loss
+> with the current rules (EMA, ≥ 50 epochs). Metrics and NDG node inputs are
+> scaled per project from that project's training classes. The RF blend stays
+> per project. The cluster router fits its K = 3 clusters on the pooled
+> training classes. Keep rule: the shared rule for both models against P2,
+> plus the cluster goal (cluster > baseline and > uniform control).
+> A pooled run on a single project reproduces the per-project run exactly
+> (tested).
+
 **Problem:** each expert learns from only about 50–150 classes of one project.
 
 **Change** (`--pooled-training`):
