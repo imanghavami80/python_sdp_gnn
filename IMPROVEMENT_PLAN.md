@@ -37,6 +37,37 @@ Starting point (final seeds, mean over 5 seeds × 6 projects):
 - Test labels are never used for any decision.
 - One commit per step on `improve-v2`, with a short result record.
 
+## Final-seed results (2026-12-29, run once)
+
+Seeds 3, 11, 53, 97, 1009; runs in `outputs/promise/v2/final/`; summaries in
+`archive/experiments/v2_final_main.md` and `v2_final_ablation.md`.
+
+| Model | F1 | MCC | PR AUC | ROC AUC | Brier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Baseline (gated fusion + RF blend)** | **0.6719** | **0.4513** | **0.7405** | **0.8148** | **0.1638** |
+| Cluster fusion | 0.6685 | 0.4431 | 0.7384 | 0.8147 | 0.1645 |
+| Uniform control | 0.6672 | 0.4400 | 0.7363 | 0.8118 | 0.1664 |
+| Random Forest | 0.6460 | 0.4283 | 0.7218 | 0.8017 | 0.1649 |
+| XGBoost | 0.6411 | 0.4103 | 0.7110 | 0.7930 | 0.1819 |
+| Logistic Regression | 0.6297 | 0.3687 | 0.6779 | 0.7653 | 0.1949 |
+| Naive Bayes | 0.6144 | 0.3545 | 0.6562 | 0.7402 | 0.2610 |
+| SVM | 0.5712 | 0.3457 | 0.6782 | 0.7688 | 0.1781 |
+
+Against the baseline (Wilcoxon over 30 seed × project pairs, Holm):
+XGBoost, LR, NB and SVM are significantly worse on F1, MCC, PR and ROC AUC
+(p ≤ 0.04); the RF is worse on PR AUC (p = 0.02) but not significantly on F1
+(p = 0.09) or MCC (p = 0.21); cluster fusion and the uniform control do not
+differ significantly (p ≥ 0.19, negligible effects). Previous final-seed
+result (before v2): baseline F1 0.6458, MCC 0.3804.
+
+Ablation (baseline model, F1 / MCC): GNN without RF blend 0.6566 / 0.4173;
+NDG only 0.6319 / 0.3809; metrics only 0.6396 / 0.3842; AST only
+0.6251 / 0.3441; CFG only 0.5956 / 0.2796. Without the blend, removing NDG,
+metrics or AST lowers F1 (0.6448 / 0.6485 / 0.6403) while removing CFG does
+not (0.6583). With the blend, removing NDG or AST costs about 1.5 F1 points,
+metrics 0.7 and CFG nothing (0.6715). None of the single leave-one-out
+differences is significant after Holm correction.
+
 ## Order of work
 
 Done: P0, P1 (minimum 50 epochs), P2 (RF blend), R1, R2, R3, R6, R5; P8; rejected: P3, P3-v2, P6a, P4. Current development-seed
