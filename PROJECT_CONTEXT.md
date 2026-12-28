@@ -185,6 +185,10 @@ On the five final seeds (mean over seeds):
   MCC +0.021, p ≈ 0.005), and equal mixing is worse than one shared gate.
   Routing by clusters recovers the quality of the shared gate, but does not
   exceed it.
+- **The number of clusters K does not matter much.** On the development seeds,
+  K = 2 to 6 all score within about 0.6 F1 points of the shared gate, and none
+  differs significantly from it. The validation loss is almost the same for
+  every K, so the data cannot choose a K. K = 3 was fixed in advance and kept.
 - **Why clustering does not add more** (measured, not assumed):
   - The shared gate already chooses view weights per class, which is what
     clustering was meant to add.

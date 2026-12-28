@@ -68,6 +68,9 @@ With the same experts, routing by cluster beats uniform routing on every seed
 without the blend (F1 +0.014, MCC +0.021, p ≈ 0.005), so the clusters carry real
 information. Routing brings the experts back to the level of one shared
 gate, but not above it. With the blend, the three fusions are statistically equal.
+The number of clusters was checked on the development seeds. K = 2 to 6 all
+stay within about 0.6 F1 points of the shared gate, none significantly different.
+The validation loss cannot tell them apart, so the pre-declared K = 3 is kept.
 
 **View ablation** (gated model, F1 / MCC):
 

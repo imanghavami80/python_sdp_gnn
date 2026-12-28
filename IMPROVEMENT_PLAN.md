@@ -167,6 +167,15 @@ Repeated once on the final seeds at the end.
 
 ### R4. Choice of the number of clusters K
 
+> **Status: done (2026-12-29)** for the cluster router, K = 2…6, dev seeds,
+> runs in `outputs/promise/v2/r4k/` (K = 3 reproduces P2 exactly). Test F1 /
+> MCC with blend: K=2 0.6857 / 0.4763, K=3 0.6882 / 0.4759, K=4 0.6917 /
+> 0.4778, K=5 0.6917 / 0.4837, K=6 0.6909 / 0.4854; shared gate 0.6885 /
+> 0.4737. None differs significantly from the shared gate (smallest p =
+> 0.099). Validation loss is flat across K (0.5781–0.5785), so it cannot pick
+> K; per-project validation choice spreads over all K. K = 3 stays the fixed
+> default. Record: `archive/experiments/v2_r4_k_sweep.md`.
+
 **Comment:** why K = 3?
 **Runs:** K = 1, 2, 3, 4, 5, 6 on the development seeds (K = 1 is "no
 clustering"). K is chosen by validation loss only; test scores are reported
