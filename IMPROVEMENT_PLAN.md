@@ -373,6 +373,20 @@ for both models (RF blend on, compared with P2).
 > plus the cluster goal (cluster > baseline and > uniform control).
 > A pooled run on a single project reproduces the per-project run exactly
 > (tested).
+>
+> **Status: run (2026-12-29), rejected.** Runs in `outputs/promise/v2/p4/pooled/`.
+>
+> | Dev seeds, F1 / MCC / PR AUC | Per project (P2) | Pooled (P4) |
+> | --- | ---: | ---: |
+> | Baseline | 0.6885 / 0.4737 / 0.7687 | 0.6593 / 0.4297 / 0.7492 |
+> | Cluster | 0.6882 / 0.4759 / 0.7679 | 0.6580 / 0.4297 / 0.7488 |
+> | Uniform control | – | 0.6580 / 0.4279 / 0.7487 |
+>
+> Pooling lowers F1 by about 3 points for both models, on every seed; only
+> POI gains (+1.3). Velocity (−7) and Synapse (−4.5) lose most. With six times
+> more data per cluster, the cluster model is still level with the pooled
+> baseline (F1 −0.001, MCC 0.000) and with the uniform control. So the lack of
+> data per cluster was not what kept clustering from helping.
 
 **Problem:** each expert learns from only about 50–150 classes of one project.
 
