@@ -99,6 +99,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Profile-cluster experts on top of the trained gated baseline: K clusters of the "
                              "baseline's per-class view weights, one zero-initialized logit correction per "
                              "cluster (0 = off; auto = choose K from 1-6 by validation loss).")
+    parser.add_argument("--profile-fit", choices=["train", "validation"], default="train",
+                        help="train: experts h.u_k+b_k trained on training classes; validation: per-cluster "
+                             "recalibration a_k*logit+b_k fitted on validation classes with 5-fold CV "
+                             "(auto then also considers K = 0, the plain baseline).")
     parser.add_argument("--profile-control", choices=["none", "random"], default="none",
                         help="random: keep each split's cluster sizes but shuffle the members (control).")
     parser.add_argument("--project", action="append", default=[], help="Run only this project; repeat to select several.")
@@ -288,12 +292,20 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
         probabilities = torch.sigmoid(torch.as_tensor(base_logits)).numpy()
     test, val = split['test'], split['validation']
     profile = None
-    if args.profile_experts != '0':
+    if args.profile_experts != '0' and args.profile_fit == 'train':
         profile = profile_experts.profile_experts(
             view_info['view_weights'].cpu().numpy(), embeddings.cpu().numpy(), base_logits,
             graph.y.cpu().numpy(), split, args.seed+4000, args.profile_experts, args.profile_control)
         probabilities = torch.sigmoid(torch.as_tensor(profile.logits)).numpy()
         save_profile_outputs(profile, view_info['view_weights'].cpu().numpy(), base, split, args, directory)
+    elif args.profile_experts != '0':
+        profile = profile_experts.profile_recalibration(
+            view_info['view_weights'].cpu().numpy(), base_logits, graph.y.cpu().numpy(), split,
+            args.seed+4000, args.profile_experts, args.profile_control)
+        logits = profile.logits.copy()
+        logits[val] = profile.validation_oof_logits  # honest validation scores for the RF weight and the report
+        probabilities = torch.sigmoid(torch.as_tensor(logits)).numpy().astype(np.float32)
+        save_recalibration_outputs(profile, view_info['view_weights'].cpu().numpy(), base, split, args, directory)
     rf_alpha = None
     if args.rf_blend:
         rf_alpha = rf_hybrid.choose_blend_weight(base.y[val], probabilities[val], rf_probability[val])
@@ -309,7 +321,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     cluster_summary = save_cluster_outputs(model, graph, base, split, view_info, epoch, directory)
     selected = dict(ast=ast_checkpoint['selected_epochs'], cfg=cfg_checkpoint['selected_epochs'], ndg=epoch)
     stages = [('ast', ah), ('cfg', ch), ('ndg', history)]
-    if profile is not None:
+    if profile is not None and args.profile_fit == 'train':
         selected['profile'] = profile.selected_epoch
         stages.append(('profile', profile.history))
     pd.concat([history_frame(stage, h, selected[stage]) for stage, h in stages], ignore_index=True).reindex(
@@ -325,10 +337,7 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
                     node_names=base.names, split={k: v.tolist() for k,v in split.items()},
                     model_inputs={k: v.detach().cpu() for k,v in model_inputs(graph).items()},
                     rf_blend_weight=rf_alpha, refit_after_selection=False,
-                    profile_experts=None if profile is None else dict(
-                        clusters=profile.clusters, control=args.profile_control, centroids=profile.centroids,
-                        assignment=profile.assignment, weight=profile.expert_weight, bias=profile.expert_bias,
-                        selected_epoch=profile.selected_epoch)), checkpoints/'ndg.pt')
+                    profile_experts=profile_checkpoint(profile, args)), checkpoints/'ndg.pt')
     metrics = binary_metrics(base.y[test], probabilities[test], threshold)
     row = dict(project=base.dataset_name, train=len(split['train']), validation=len(val), test=len(test),
                test_defective=int(base.y[test].sum()), threshold=threshold,
@@ -338,7 +347,8 @@ def run_project(base, split, ast_data, ast_vocab, cfg_data, cfg_vocabs, cfg_feat
     if args.rf_blend:
         row['rf_blend_weight'] = rf_alpha
     if profile is not None:
-        row.update(profile_clusters=profile.clusters, profile_epoch=profile.selected_epoch)
+        row.update(profile_clusters=profile.clusters,
+                   profile_epoch=getattr(profile, 'selected_epoch', None))
     return row, predictions
 
 
@@ -378,6 +388,40 @@ def save_profile_outputs(profile, weights, base, split, args, directory):
                    expert_bias=[float(b) for b in profile.expert_bias],
                    settings=dict(epochs=profile_experts.EPOCHS, lr=profile_experts.LEARNING_RATE,
                                  l2=profile_experts.L2, candidate_k=list(profile_experts.CANDIDATE_K)))
+    (directory/'cluster_summary.json').write_text(json.dumps(summary, indent=2))
+
+
+def profile_checkpoint(profile, args):
+    if profile is None:
+        return None
+    common = dict(fit=args.profile_fit, clusters=profile.clusters, control=args.profile_control,
+                  centroids=profile.centroids, assignment=profile.assignment)
+    if args.profile_fit == 'train':
+        return dict(common, weight=profile.expert_weight, bias=profile.expert_bias,
+                    selected_epoch=profile.selected_epoch)
+    return dict(common, scale=profile.scale, bias=profile.bias)
+
+
+def save_recalibration_outputs(profile, weights, base, split, args, directory):
+    """Validation-fitted profile recalibration: clusters per class and a short summary."""
+    roles = np.empty(len(base.names), dtype=object)
+    for role, indices in split.items():
+        roles[indices] = role
+    clusters = pd.DataFrame(dict(name=base.names, split=roles, cluster=profile.assignment))
+    for view, column in zip(['ndg', 'metrics', 'ast', 'cfg'], weights.T, strict=True):
+        clusters[f'weight_{view}'] = column.round(4)
+    clusters.to_csv(directory/'clusters.csv', index=False)
+    summary = dict(method='profile_recalibration', fit='validation (5-fold out-of-fold for selection)',
+                   clusters=profile.clusters, requested=args.profile_experts, control=args.profile_control,
+                   out_of_fold_validation_loss={str(k): v for k, v in profile.oof_losses.items()},
+                   centroids={f'cluster_{k}': dict(zip(['ndg', 'metrics', 'ast', 'cfg'], map(float, c)))
+                              for k, c in enumerate(profile.centroids)},
+                   cluster_sizes={role: np.bincount(profile.assignment[idx],
+                                                    minlength=max(profile.clusters, 1)).tolist()
+                                  for role, idx in split.items()},
+                   scale=[float(a) for a in profile.scale], bias=[float(b) for b in profile.bias],
+                   settings=dict(folds=profile_experts.VALIDATION_FOLDS, l2=profile_experts.RECALIBRATION_L2,
+                                 candidate_k=[0, *profile_experts.CANDIDATE_K]))
     (directory/'cluster_summary.json').write_text(json.dumps(summary, indent=2))
 
 

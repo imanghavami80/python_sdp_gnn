@@ -156,3 +156,19 @@ members. Outputs: `clusters.csv` (cluster and view weights per class),
 `cluster_summary.json` (centroids, sizes, expert norms, chosen step), a
 `profile` stage in `history.csv`, `profile_clusters` / `profile_epoch` in
 `metrics.csv`, and the experts in `checkpoints/ndg.pt`.
+
+### Fitting the experts on validation classes
+
+`--profile-fit validation` replaces step 4. The baseline fits its training
+classes almost perfectly, so experts learned there do not transfer. Instead,
+each cluster gets a two-parameter recalibration of the baseline logit,
+`a_k · logit + b_k`, fitted on the **validation** classes (class-balanced
+logistic loss with an L2 pull of 0.1 towards `a = 1, b = 0`):
+
+- Stratified 5-fold cross-validation inside the validation classes gives an
+  out-of-fold loss for every candidate. `K = auto` compares K = 0 (the plain
+  baseline) and K = 1, …, 6 and keeps the lowest (ties: smaller K).
+- The chosen K is refitted on all validation classes and applied to the test
+  classes. Validation rows keep their out-of-fold scores, which also choose
+  the RF blend weight and appear in `predictions.csv`.
+- Clusters are still fitted on training profiles only; no test label is read.

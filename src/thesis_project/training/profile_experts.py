@@ -131,3 +131,104 @@ def profile_experts(profiles: np.ndarray, h: np.ndarray, base_logits: np.ndarray
         if best is None or result.validation_loss < best.validation_loss - 1e-12:
             best = result
     return best
+
+
+# --- P3-v2: experts fitted on the validation classes --------------------------------------
+#
+# The frozen baseline fits its training classes almost perfectly, so experts
+# trained there learn nothing that transfers (P3). Here each cluster k gets a
+# two-parameter recalibration of the baseline logit, ``a_k * logit + b_k``,
+# fitted on the **validation** classes, which the baseline never trained on.
+# Stratified 5-fold cross-validation inside the validation classes gives
+# out-of-fold losses to choose K (K = 0 is the plain baseline) and out-of-fold
+# validation probabilities for the RF blend weight; the chosen K is then
+# refitted on all validation classes and applied to the test classes.
+
+VALIDATION_FOLDS = 5
+RECALIBRATION_L2 = 0.1  # penalty on (a - 1, b); fixed before any run
+
+
+def fit_recalibration(logits: np.ndarray, y: np.ndarray, groups: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
+    """Per-cluster (a, b) by class-balanced logistic loss plus an L2 pull towards (1, 0)."""
+    z = torch.as_tensor(logits, dtype=torch.float64)
+    t = torch.as_tensor(y, dtype=torch.float64)
+    g = torch.as_tensor(groups, dtype=torch.long)
+    pos_weight = (1 - t).sum() / t.sum().clamp_min(1)
+    criterion = torch.nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+    a = torch.ones(k, dtype=torch.float64, requires_grad=True)
+    b = torch.zeros(k, dtype=torch.float64, requires_grad=True)
+    optimizer = torch.optim.LBFGS([a, b], lr=1.0, max_iter=200, line_search_fn="strong_wolfe")
+
+    def closure():
+        optimizer.zero_grad()
+        loss = criterion(a[g] * z + b[g], t) + RECALIBRATION_L2 * ((a - 1).pow(2).sum() + b.pow(2).sum())
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+    return a.detach().numpy(), b.detach().numpy()
+
+
+def balanced_loss(logits: np.ndarray, y: np.ndarray, pos_weight: float) -> float:
+    z = torch.as_tensor(logits, dtype=torch.float64)
+    t = torch.as_tensor(y, dtype=torch.float64)
+    return float(torch.nn.BCEWithLogitsLoss(pos_weight=torch.tensor(pos_weight, dtype=torch.float64))(z, t))
+
+
+@dataclass
+class RecalibrationResult:
+    clusters: int                 # 0 = plain baseline kept
+    assignment: np.ndarray
+    centroids: np.ndarray
+    logits: np.ndarray            # final logit of every class (validation rows: refitted in-sample)
+    validation_oof_logits: np.ndarray  # out-of-fold logits of the validation rows
+    scale: np.ndarray
+    bias: np.ndarray
+    oof_losses: dict
+
+
+def profile_recalibration(profiles: np.ndarray, base_logits: np.ndarray, y: np.ndarray, split: dict,
+                          seed: int, clusters: int | str, control: str = "none") -> RecalibrationResult:
+    """Choose and fit per-cluster recalibrations on validation classes only.
+
+    ``clusters='auto'`` compares K = 0 (plain baseline) and K = 1..6 by
+    out-of-fold validation loss (ties go to the smaller K). A fixed K is used
+    as given. Only training profiles and validation labels are read.
+    """
+    from sklearn.model_selection import StratifiedKFold
+
+    train, val = np.asarray(split["train"]), np.asarray(split["validation"])
+    y_val = np.asarray(y, dtype=float)[val]
+    if np.isnan(y_val).any():
+        raise ValueError("Validation labels must be known")
+    pos_weight = float((1 - y_val).sum() / max(y_val.sum(), 1))
+    folds = list(StratifiedKFold(VALIDATION_FOLDS, shuffle=True, random_state=seed).split(val, y_val))
+    candidates = (0, *CANDIDATE_K) if clusters == "auto" else (int(clusters),)
+    best, losses = None, {}
+    for k in candidates:
+        if k == 0:
+            assignment, centroids = np.zeros(len(profiles), dtype=int), np.empty((0, 4))
+        else:
+            assignment, centroids = assign_clusters(profiles, train, k, seed)
+            if control == "random":
+                assignment = shuffle_within_splits(assignment, split, seed)
+            elif control != "none":
+                raise ValueError(f"Unknown control {control!r}")
+        oof = base_logits[val].astype(np.float64).copy()
+        if k > 0:
+            for fit_rows, score_rows in folds:
+                a, b = fit_recalibration(base_logits[val][fit_rows], y_val[fit_rows],
+                                         assignment[val][fit_rows], k)
+                g = assignment[val][score_rows]
+                oof[score_rows] = a[g] * base_logits[val][score_rows] + b[g]
+        loss = balanced_loss(oof, y_val, pos_weight)
+        losses[k] = loss
+        if best is None or loss < best[0] - 1e-12:
+            best = (loss, k, assignment, centroids, oof)
+    _, k, assignment, centroids, oof = best
+    if k == 0:
+        scale, bias, final = np.ones(1), np.zeros(1), base_logits.astype(np.float64)
+    else:
+        scale, bias = fit_recalibration(base_logits[val], y_val, assignment[val], k)
+        final = scale[assignment] * base_logits + bias[assignment]
+    return RecalibrationResult(k, assignment, centroids, final, oof, scale, bias, losses)

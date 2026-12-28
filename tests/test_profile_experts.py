@@ -108,3 +108,64 @@ def test_end_to_end_profile_experts(tmp_path, monkeypatch):
     assert (tmp_path/'a/clusters.csv').is_file() and (tmp_path/'a/cluster_summary.json').is_file()
     history = pd.read_csv(tmp_path/'a/history.csv')
     assert history.stage.eq('profile').sum() == pe.EPOCHS + 1
+
+
+def test_recalibration_reads_no_test_labels_and_can_keep_the_baseline():
+    profiles, h, base, y, split = toy()
+    hidden = y.copy(); hidden[split['test']] = np.nan
+    a = pe.profile_recalibration(profiles, base, hidden, split, 1, 'auto')
+    flipped = y.copy(); flipped[split['test']] = 1 - flipped[split['test']]
+    b = pe.profile_recalibration(profiles, base, flipped, split, 1, 'auto')
+    np.testing.assert_array_equal(a.logits, b.logits)
+    assert set(a.oof_losses) == {0, *pe.CANDIDATE_K} and a.clusters == min(a.oof_losses, key=a.oof_losses.get)
+    if a.clusters == 0:
+        np.testing.assert_allclose(a.logits, base)
+
+
+def test_recalibration_fixes_a_miscalibrated_baseline():
+    rng = np.random.default_rng(5)
+    n = 300
+    profiles = rng.dirichlet(np.ones(4), size=n)
+    signal = rng.normal(size=n)
+    y = (rng.random(n) < 1/(1+np.exp(-signal))).astype(float)
+    base = 4*signal + 3  # far too confident and shifted
+    split = dict(train=np.arange(0, 100), validation=np.arange(100, 250), test=np.arange(250, 300))
+    r = pe.profile_recalibration(profiles, base, y, split, 1, 'auto')
+    assert r.clusters >= 1 and r.oof_losses[r.clusters] < r.oof_losses[0]
+    assert (r.scale < 1).all() and (r.bias < 0).all()
+
+
+def test_end_to_end_validation_fitted_recalibration(tmp_path, monkeypatch):
+    rng = np.random.default_rng(42)
+    n = 80
+    names = [f'file_{i}' for i in range(n)]
+    y = np.array([0, 1]*40, dtype='float32')
+    base = runner.common.BaseNDGProject('p', names, names, (rng.normal(size=(n, 4)) + y[:, None]).astype('float32'), y,
+                                       np.array([np.arange(n-1), np.arange(1, n)]), np.zeros(n-1, dtype='int64'))
+    split = split_files(names, names, base.y, 42)
+    index = pd.DataFrame(dict(dataset_name='p', name=names, label=base.y))
+    lookup = {('p', name): rng.normal(size=8).astype('float32') for name in names}
+    args = runner.parse_args(['--ndg-epochs', '4', '--min-epochs', '2', '--patience', '2', '--embedding-dim', '8',
+                              '--hidden-dim', '8', '--no-rf-blend', '--profile-experts', '2',
+                              '--profile-fit', 'validation'])
+    args.ndg_node_feature_names = [f'feature_{i}' for i in range(7)]
+    config = NDGEncoderConfig(metrics_dim=4, ast_dim=8, cfg_dim=8, num_edge_types=2, hidden_dim=8, output_dim=8,
+                              heads=2, dropout=0., ndg_node_dim=7)
+    monkeypatch.setattr(runner, 'train_upstream', lambda *a: (lookup, {'selected_epochs': 1}, []))
+    row, pred = runner.run_project(base, split, index, {}, index, ({},)*4, [], config, args,
+                                   torch.device('cpu'), tmp_path/'a')
+    altered = base.y.copy(); altered[split['test']] = 1-altered[split['test']]
+    changed_index = index.assign(label=altered)
+    _, changed = runner.run_project(replace(base, y=altered), split, changed_index, {}, changed_index, ({},)*4, [],
+                                    config, args, torch.device('cpu'), tmp_path/'b')
+    np.testing.assert_allclose(pred.probability, changed.probability, atol=1e-7)
+    saved = torch.load(tmp_path/'a/checkpoints/ndg.pt', weights_only=False)
+    model = make_model(NDGEncoderConfig(**saved['encoder_config']), torch.device('cpu'))
+    model.load_state_dict(saved['model_state_dict']); model.eval()
+    with torch.no_grad():
+        logit = model(**saved['model_inputs']).numpy()
+    e = saved['profile_experts']
+    assert e['fit'] == 'validation' and e['clusters'] == 2 == row['profile_clusters']
+    final = e['scale'][e['assignment']] * logit + e['bias'][e['assignment']]
+    test = pred[pred.split.eq('test')]
+    np.testing.assert_allclose(1/(1+np.exp(-final[split['test']])), test.probability, atol=1e-6)
