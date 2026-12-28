@@ -292,6 +292,25 @@ model.
 > 1.43 after one step). Validation therefore keeps the plain baseline. This
 > overfitting gap also explains why earlier cluster methods trained on
 > training classes could not help.
+>
+> **P3-v2 (2026-12-29), also rejected.** `--profile-fit validation`: per-cluster
+> recalibration `a_k·logit + b_k` fitted on validation classes with 5-fold
+> out-of-fold selection (K = 0 allowed). Runs in `outputs/promise/v2/p3v2/`.
+>
+> | Dev seeds, mean | F1 | MCC | PR AUC |
+> | --- | ---: | ---: | ---: |
+> | Baseline | 0.6885 | 0.4737 | 0.7687 |
+> | **P3-v2, `auto`** | 0.6842 | 0.4646 | 0.7554 |
+> | Random clusters, `auto` | 0.6848 | 0.4646 | 0.7575 |
+> | K = 1 (one recalibration) | 0.6865 | 0.4672 | 0.7590 |
+> | K = 2 / 3 / 4 / 5 / 6 | 0.6802 / 0.6899 / 0.6847 / 0.6877 / 0.6873 | 0.4591 / 0.4734 / 0.4682 / 0.4723 / 0.4702 | 0.759–0.765 |
+> | Random clusters, K = 3 | 0.6864 | 0.4654 | 0.7575 |
+>
+> `auto` chose K = 1 in 24 of 30 runs and never kept the plain baseline, yet
+> every variant lowers PR AUC and almost all lower MCC: with 45–150
+> validation classes per project, even two parameters per cluster overfit.
+> Real clusters do no better than random ones. K = 3 alone is level with the
+> baseline (F1 +0.001, MCC −0.000), within noise.
 
 **Problem:** in joint training the experts start random or at zero and barely
 move before the checkpoint is chosen, so clustering adds nothing measurable.
