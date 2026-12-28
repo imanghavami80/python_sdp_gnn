@@ -39,7 +39,7 @@ Starting point (final seeds, mean over 5 seeds × 6 projects):
 
 ## Order of work
 
-Done: P0, P1 (minimum 50 epochs), P2 (RF blend), R1, R2, R3, R6. Current development-seed
+Done: P0, P1 (minimum 50 epochs), P2 (RF blend), R1, R2, R3, R6, R5; rejected: P3, P3-v2, P6a, P4. Current development-seed
 reference: baseline F1 0.6885 / MCC 0.4737, cluster 0.6882 / 0.4759.
 
 Next, in this order (the R items answer an external reviewer's comments):
@@ -150,6 +150,23 @@ for all K as a sensitivity table. Done together with P3, with its winner.
 > weight ignores test classes); test classes are added back only for
 > inference. This is a second protocol to report next to the transductive
 > one, not a change to keep or reject.
+>
+> **Results (2026-12-29),** dev seeds, F1 / MCC / PR AUC, runs in
+> `outputs/promise/v2/r5/` (defaults reproduced P2 exactly):
+>
+> | Model | Transductive (default) | Inductive |
+> | --- | ---: | ---: |
+> | Baseline | 0.6885 / 0.4737 / 0.7687 | 0.6725 / 0.4489 / 0.7557 |
+> | Cluster | 0.6882 / 0.4759 / 0.7679 | 0.6765 / 0.4524 / 0.7569 |
+> | Uniform control | – | 0.6745 / 0.4514 / 0.7570 |
+> | Random Forest | 0.6560 / 0.4297 / 0.7308 | (no graph; same) |
+>
+> Hiding the test classes from training costs 1.2–1.6 F1 points (Camel and
+> Synapse most); seeing unlabeled test classes in the graph helps, as
+> expected for a transductive GNN. Inductively the model still beats the RF
+> (+1.7 F1, +0.019 MCC, 4 of 5 seeds). The cluster model is ahead of the
+> baseline (+0.004 F1, +0.003 MCC, 3 of 5 seeds) but only +0.002 / +0.001
+> over the uniform control: within noise.
 
 **Comment:** the evaluation mixes transductive and inductive parts; is there
 leakage?
