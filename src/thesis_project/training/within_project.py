@@ -86,6 +86,46 @@ def scale_from_training(graph, indices):
                    ndg_node_x=ndg_node), params
 
 
+def apply_training_scaling(graph, params):
+    """Scale another graph (for example the full graph of an inductive run) with saved training parameters."""
+    x = graph.metrics_x
+    medians = torch.as_tensor(params['metric_medians'], dtype=x.dtype)
+    mean = torch.as_tensor(params['metric_mean'], dtype=x.dtype)
+    std = torch.as_tensor(params['metric_std'], dtype=x.dtype)
+    metrics = (torch.where(torch.isnan(x), medians, x) - mean) / std
+    metrics[:, params['all_missing_metric_columns']] = 0
+    ndg_node = graph.ndg_node_x
+    if ndg_node is not None and ndg_node.shape[1]:
+        ndg_node = ((ndg_node - torch.as_tensor(params['ndg_node_mean'], dtype=ndg_node.dtype))
+                    / torch.as_tensor(params['ndg_node_std'], dtype=ndg_node.dtype))
+    if not torch.isfinite(metrics).all() or (ndg_node is not None and not torch.isfinite(ndg_node).all()):
+        raise ValueError('Non-finite preprocessed features')
+    return replace(graph, metrics_x=metrics, ndg_node_x=ndg_node)
+
+
+def induced_subgraph(graph, keep, num_forward_relations):
+    """Graph restricted to ``keep`` (sorted node ids): only edges between kept nodes, and NDG
+    node inputs recomputed from those edges, so removed nodes leave no trace."""
+    from thesis_project.features.ndg_node_inputs import dependency_node_inputs
+
+    keep = np.asarray(sorted(keep))
+    position = np.full(graph.num_nodes, -1)
+    position[keep] = np.arange(len(keep))
+    edges = graph.edge_index.cpu().numpy()
+    kept = (position[edges[0]] >= 0) & (position[edges[1]] >= 0)
+    edge_index = position[edges[:, kept]]
+    edge_type = graph.edge_type.cpu().numpy()[kept]
+    ndg_node_x = dependency_node_inputs(len(keep), edge_index, edge_type, num_forward_relations)
+    index = torch.as_tensor(keep)
+    return replace(graph, names=[graph.names[i] for i in keep],
+                   source_paths=[graph.source_paths[i] for i in keep],
+                   metrics_x=graph.metrics_x[index], ast_x=graph.ast_x[index], cfg_x=graph.cfg_x[index],
+                   view_mask=graph.view_mask[index], y=graph.y[index],
+                   edge_index=torch.as_tensor(edge_index, dtype=graph.edge_index.dtype),
+                   edge_type=torch.as_tensor(edge_type, dtype=graph.edge_type.dtype),
+                   ndg_node_x=torch.as_tensor(ndg_node_x, dtype=graph.metrics_x.dtype)), position
+
+
 SELECTION_WINDOW = 3  # epochs averaged by the 'smoothed' rule
 EMA_DECAY = 0.9  # per optimizer step; fixed before evaluation, not tuned
 

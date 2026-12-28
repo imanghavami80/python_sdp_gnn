@@ -144,6 +144,13 @@ for all K as a sensitivity table. Done together with P3, with its winner.
 
 ### R5. Inductive NDG protocol
 
+> **Implementation (2026-12-29):** `--inductive-ndg`. Training and model
+> selection use the graph without test classes and their edges (NDG node
+> inputs recomputed); validation is scored on that graph (so the RF blend
+> weight ignores test classes); test classes are added back only for
+> inference. This is a second protocol to report next to the transductive
+> one, not a change to keep or reject.
+
 **Comment:** the evaluation mixes transductive and inductive parts; is there
 leakage?
 **Fact:** test labels are hidden (NaN) and never used; flipping them leaves
