@@ -64,7 +64,7 @@ only. See [cluster fusion](../model/cluster_fusion.md) for the router details.
 | AST / CFG maximum epochs | 50 each |
 | NDG / fusion maximum epochs | 100 |
 | Patience / minimum validation-loss improvement | 10 / 0.0001 |
-| NDG/fusion selection / minimum epoch / threshold | EMA (0.9) / 10 / 0.5 |
+| NDG/fusion selection / minimum epoch / threshold | EMA (0.9) / 50 / 0.5 |
 | Learning rate / weight decay | 0.001 / 0.0001 |
 | Hidden / embedding width | 128 / 128 |
 | AST / CFG / NDG layers | 3 / 3 / 2 |
